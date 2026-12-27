@@ -1,0 +1,12 @@
+# Dependencies & caches
+web/node_modules/
+*.tsbuildinfo
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+*.log
+.DS_Store
+Thumbs.db
+
+# Note: web/dist/ is intentionally tracked so start.bat runs 100% offline out-of-the-box.
