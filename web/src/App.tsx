@@ -5,24 +5,30 @@ import {
   ChevronRight,
   Clapperboard,
   Cpu,
+  Film,
   Flag,
   Microscope,
+  Palette,
   ShieldAlert,
   Sparkles,
   X,
 } from 'lucide-react';
 import type { AlgoId, AlgoMeta, DefenseAct, ObservatoryTab, SampleResult } from './lib/types';
 import { fetchHealth } from './lib/api';
+import { useTheme } from './lib/theme';
+import { DocumentaryIntro } from './components/DocumentaryIntro';
 import { TheaterChamber } from './modules/TheaterChamber';
 import { AttackSandbox } from './modules/AttackSandbox';
 import { ArenaChamber } from './modules/ArenaChamber';
 import { ShorTheater } from './modules/ShorTheater';
 
 export const App: React.FC = () => {
+  const { mode, toggleMode, palette } = useTheme();
   const [tab, setTab] = useState<ObservatoryTab>('theater');
   const [algorithms, setAlgorithms] = useState<AlgoMeta[]>([]);
   const [acts, setActs] = useState<DefenseAct[]>([]);
   const [backendOk, setBackendOk] = useState<boolean | null>(null);
+  const [introOpen, setIntroOpen] = useState(false);
 
   // Guided 6-Act Defense Director Mode
   const [tourOpen, setTourOpen] = useState(false);
@@ -95,24 +101,48 @@ export const App: React.FC = () => {
   return (
     <div className="min-h-screen pb-24">
       {/* Top Observatory Command Bar */}
-      <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#050811]/90 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+      <header
+        className={`sticky top-0 z-30 border-b backdrop-blur-xl transition-colors ${
+          palette.isDoc
+            ? 'border-[#d4b06a]/20 bg-[#05050a]/92'
+            : 'border-slate-800/80 bg-[#050811]/90'
+        }`}
+      >
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2.5 px-4 py-2.5">
           {/* Brand */}
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400 via-sky-500 to-violet-500 text-slate-950 shadow-[0_0_24px_rgba(34,211,238,0.35)]">
+            <div
+              className={`flex h-9 w-9 items-center justify-center rounded-xl transition ${
+                palette.isDoc
+                  ? 'border border-[#d4b06a]/50 bg-[#d4b06a]/15 text-[#f2dda6] shadow-[0_0_20px_rgba(212,176,106,0.2)]'
+                  : 'bg-gradient-to-br from-cyan-400 via-sky-500 to-violet-500 text-slate-950 shadow-[0_0_24px_rgba(34,211,238,0.35)]'
+              }`}
+            >
               <Microscope className="h-5 w-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-sm font-bold tracking-tight text-slate-50">
+                <h1
+                  className={`text-sm font-bold tracking-tight ${
+                    palette.isDoc ? 'font-doc-serif tracking-wider text-[#f2dda6]' : 'text-slate-50'
+                  }`}
+                >
                   CrypTelescope
                 </h1>
-                <span className="rounded-md bg-cyan-500/15 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold text-cyan-300 ring-1 ring-cyan-500/30">
-                  RSA 机理观测台 v2
+                <span
+                  className={`rounded-md px-1.5 py-0.5 font-mono-num text-[10px] font-semibold ring-1 ${
+                    palette.isDoc
+                      ? 'bg-[#d4b06a]/12 text-[#d4b06a] ring-[#d4b06a]/35'
+                      : 'bg-cyan-500/15 text-cyan-300 ring-cyan-500/30'
+                  }`}
+                >
+                  {palette.isDoc ? '典藏学术版 v2.1' : 'RSA 机理观测台'}
                 </span>
               </div>
               <p className="text-[11px] text-slate-400">
-                大整数分解 3D 代数透视 · 实战攻防 · 量子视野
+                {palette.isDoc
+                  ? 'DE FORMA FACTORIZATIONIS · 分解的形状'
+                  : '大整数分解 3D 代数透视 · 实战攻防 · 量子视野'}
               </p>
             </div>
           </div>
@@ -132,9 +162,11 @@ export const App: React.FC = () => {
                   key={item.id}
                   type="button"
                   onClick={() => setTab(item.id)}
-                  className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
                     active
-                      ? 'bg-cyan-500/20 text-cyan-100 ring-1 ring-cyan-400/50'
+                      ? palette.isDoc
+                        ? 'bg-[#d4b06a]/20 text-[#f2dda6] ring-1 ring-[#d4b06a]/55'
+                        : 'bg-cyan-500/20 text-cyan-100 ring-1 ring-cyan-400/50'
                       : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
                   }`}
                 >
@@ -145,32 +177,61 @@ export const App: React.FC = () => {
             })}
           </nav>
 
-          {/* Right: Live Engine Pill + Guided Defense Director Button */}
-          <div className="flex items-center gap-2.5">
+          {/* Right: Documentary Opener + Dual Theme Switch + Director Mode */}
+          <div className="flex items-center gap-2">
             <span
-              className={`hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] md:inline-flex ${
+              className={`hidden items-center gap-1 rounded-full px-2 py-1 text-[10px] xl:inline-flex ${
                 backendOk
                   ? 'bg-emerald-500/10 text-emerald-300 ring-1 ring-emerald-500/30'
                   : 'bg-rose-500/15 text-rose-300 ring-1 ring-rose-500/30'
               }`}
+              title="本地零依赖 Python 计算引擎状态"
             >
               <Cpu className="h-3 w-3" />
-              {backendOk ? '本地真实密码学引擎在线' : '连接计算引擎中…'}
+              {backendOk ? '本地引擎在线' : '连接中'}
             </span>
+
+            <button
+              id="intro-film-btn"
+              type="button"
+              onClick={() => setIntroOpen(true)}
+              className={`flex cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition ${
+                palette.isDoc
+                  ? 'border-[#d4b06a]/45 bg-[#d4b06a]/12 text-[#f2dda6] hover:bg-[#d4b06a]/22'
+                  : 'border-cyan-500/40 bg-cyan-500/10 text-cyan-200 hover:bg-cyan-500/20'
+              }`}
+              title="播放纯代码 SVG 线条生长纪录片序幕《分解的形状》"
+            >
+              <Film className="h-3.5 w-3.5" />
+              <span>序幕短片</span>
+            </button>
+
+            <button
+              id="theme-toggle-btn"
+              type="button"
+              onClick={toggleMode}
+              className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/90 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-[#d4b06a]/60 hover:text-[#f2dda6]"
+              title="一键切换『典藏金线纪录片风』与『深空青蓝观测台风』"
+            >
+              <Palette className="h-3.5 w-3.5 text-[#d4b06a]" />
+              <span>{mode === 'documentary' ? '典藏金线' : '深空青蓝'}</span>
+            </button>
 
             <button
               id="director-mode-btn"
               data-testid="director-mode-btn"
               type="button"
               onClick={toggleDirectorMode}
-              className={`flex cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
+              className={`flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
                 tourOpen
-                  ? 'bg-gradient-to-r from-violet-500 to-cyan-500 text-slate-950 shadow-[0_0_24px_rgba(139,92,246,0.45)]'
+                  ? palette.isDoc
+                    ? 'bg-[#d4b06a] text-[#05050a] shadow-[0_0_20px_rgba(212,176,106,0.4)]'
+                    : 'bg-gradient-to-r from-violet-500 to-cyan-500 text-slate-950 shadow-[0_0_24px_rgba(139,92,246,0.45)]'
                   : 'border border-violet-400/40 bg-violet-500/15 text-violet-200 hover:bg-violet-500/25'
               }`}
             >
               <Clapperboard className="h-3.5 w-3.5" />
-              <span>{tourOpen ? '退出演示剧本' : '答辩导演模式 (6幕)'}</span>
+              <span>{tourOpen ? '退出演示剧本' : '答辩导演 (6幕)'}</span>
             </button>
           </div>
         </div>
@@ -183,6 +244,16 @@ export const App: React.FC = () => {
         {tab === 'arena' && <ArenaChamber algorithms={algorithms} externalSample={arenaSampleReq} />}
         {tab === 'shor' && <ShorTheater externalParams={shorReq} />}
       </main>
+
+      {/* Pure-Code SVG Documentary Opener Modal */}
+      <DocumentaryIntro
+        open={introOpen}
+        onClose={() => setIntroOpen(false)}
+        onJumpToAct={(i) => {
+          setTourOpen(true);
+          activateAct(i);
+        }}
+      />
 
       {/* Floating 6-Act Guided Defense Director Bar */}
       {tourOpen && (

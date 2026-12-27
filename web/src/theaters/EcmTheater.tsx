@@ -4,6 +4,7 @@ import type { FactorResult } from '../lib/types';
 import { truncateBigInt } from '../lib/api';
 import { MathTex } from '../components/MathTex';
 import { TimelineBar } from '../components/TimelineBar';
+import { useTheme } from '../lib/theme';
 
 interface EcmTheaterProps {
   result: FactorResult;
@@ -16,6 +17,7 @@ function formatFactors(facs: [number, number][] | undefined): string {
 }
 
 export const EcmTheater: React.FC<EcmTheaterProps> = ({ result, xrayMode }) => {
+  const { palette } = useTheme();
   const curves: any[] = result.viz?.curves ?? [];
   const defaultCurveIdx = useMemo(() => {
     const winIdx = curves.findIndex((c) => c.status === 'factor_found' || c.status === 'factor_discriminant');
@@ -66,8 +68,8 @@ export const EcmTheater: React.FC<EcmTheaterProps> = ({ result, xrayMode }) => {
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
 
-    const accent = mode === 'p' ? '#22d3ee' : mode === 'q' ? '#f59e0b' : '#94a3b8';
-    const accentDim = mode === 'p' ? 'rgba(34, 211, 238, 0.24)' : mode === 'q' ? 'rgba(245, 158, 11, 0.24)' : 'rgba(148, 163, 184, 0.22)';
+    const accent = mode === 'p' ? palette.pColor : mode === 'q' ? palette.qColor : '#94a3b8';
+    const accentDim = mode === 'p' ? palette.pDim : mode === 'q' ? palette.qDim : 'rgba(148, 163, 184, 0.22)';
 
     // Plot bounding box & symmetry axis y = p/2
     ctx.strokeStyle = 'rgba(71, 85, 105, 0.45)';

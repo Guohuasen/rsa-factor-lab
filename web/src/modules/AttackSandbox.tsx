@@ -12,12 +12,15 @@ import {
 import type { BatchGcdResponse, WeakExploitResponse, WienerResponse } from '../lib/types';
 import { runBatchGcd, runWeakExploit, runWiener, truncateBigInt } from '../lib/api';
 import { MathTex } from '../components/MathTex';
+import { SceneChrome } from '../components/SceneChrome';
+import { useTheme } from '../lib/theme';
 
 interface AttackSandboxProps {
   externalMode?: { nonce: number; submode: 'batch_gcd' | 'wiener' | 'weak' } | null;
 }
 
 export const AttackSandbox: React.FC<AttackSandboxProps> = ({ externalMode }) => {
+  const { palette } = useTheme();
   const [submode, setSubmode] = useState<'batch_gcd' | 'wiener' | 'weak'>('batch_gcd');
   const [plaintext, setPlaintext] = useState('机密报文：RSA 密钥参数存在数学缺陷，现场 1 秒解密！');
   const [seed, setSeed] = useState(42);
@@ -110,36 +113,48 @@ export const AttackSandbox: React.FC<AttackSandboxProps> = ({ externalMode }) =>
         };
       });
 
-      // Draw blazing crimson shared-prime collision edges with non-overlapping staggered badges!
-      batchRes.edges.forEach((edge, edgeIdx) => {
+      // Draw blazing crimson shared-prime collision edges with collision-free badge placement!
+      const placedBadges: Array<{ x: number; y: number }> = [];
+      batchRes.edges.forEach((edge) => {
         const a = coords[edge.source];
         const b = coords[edge.target];
         if (!a || !b) return;
         const grad = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
-        grad.addColorStop(0, 'rgba(244, 63, 94, 0.9)');
-        grad.addColorStop(0.5, 'rgba(251, 113, 133, 1.0)');
-        grad.addColorStop(1, 'rgba(244, 63, 94, 0.9)');
+        grad.addColorStop(0, palette.alertColor);
+        grad.addColorStop(0.5, '#fb7185');
+        grad.addColorStop(1, palette.alertColor);
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.quadraticCurveTo(cx, cy, b.x, b.y);
         ctx.strokeStyle = grad;
-        ctx.lineWidth = 2.4;
+        ctx.lineWidth = 2.2;
         ctx.stroke();
 
-        // Stagger badge placement along each curve so sibling cluster edges never collide
-        const t = 0.28 + (edgeIdx % 3) * 0.22;
-        const inv = 1 - t;
-        const mx = inv * inv * a.x + 2 * inv * t * cx + t * t * b.x;
-        const my = inv * inv * a.y + 2 * inv * t * cy + t * t * b.y;
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
-        ctx.fillRect(mx - 36, my - 9, 72, 17);
-        ctx.strokeStyle = 'rgba(244, 63, 94, 0.55)';
+        // Search along Bezier curve t in [0.22..0.78] for a spot with zero overlap against placed badges
+        const candidates = [0.24, 0.76, 0.34, 0.66, 0.44, 0.56];
+        let bestX = (a.x + b.x) * 0.5;
+        let bestY = (a.y + b.y) * 0.5;
+        for (const t of candidates) {
+          const inv = 1 - t;
+          const tx = inv * inv * a.x + 2 * inv * t * cx + t * t * b.x;
+          const ty = inv * inv * a.y + 2 * inv * t * cy + t * t * b.y;
+          const collides = placedBadges.some((p) => Math.abs(p.x - tx) < 76 && Math.abs(p.y - ty) < 20);
+          if (!collides) {
+            bestX = tx;
+            bestY = ty;
+            break;
+          }
+        }
+        placedBadges.push({ x: bestX, y: bestY });
+        ctx.fillStyle = palette.isDoc ? 'rgba(10, 10, 16, 0.94)' : 'rgba(15, 23, 42, 0.92)';
+        ctx.fillRect(bestX - 36, bestY - 9, 72, 17);
+        ctx.strokeStyle = palette.isDoc ? 'rgba(177, 58, 44, 0.75)' : 'rgba(244, 63, 94, 0.55)';
         ctx.lineWidth = 1;
-        ctx.strokeRect(mx - 36, my - 9, 72, 17);
-        ctx.fillStyle = '#fda4af';
+        ctx.strokeRect(bestX - 36, bestY - 9, 72, 17);
+        ctx.fillStyle = palette.isDoc ? '#f2dda6' : '#fda4af';
         ctx.font = 'bold 9px monospace';
         ctx.textAlign = 'center';
-        ctx.fillText(`共享 p (${edge.shared_bits}b)`, mx, my + 3);
+        ctx.fillText(`共享 p (${edge.shared_bits}b)`, bestX, bestY + 3);
       });
 
       // Draw key nodes
@@ -243,7 +258,7 @@ export const AttackSandbox: React.FC<AttackSandboxProps> = ({ externalMode }) =>
       ctx.fillText(`自底向上合并乘积树 → 自顶向下计算 R_i = P mod N_i² → 叶节点 gcd(R_i/N_i, N_i) 标红泄露素因子`, W * 0.5, H - 14);
       ctx.textAlign = 'left';
     }
-  }, [batchRes, submode, selectedNodeId, treePhase]);
+  }, [batchRes, submode, selectedNodeId, treePhase, palette]);
 
   function countSmall(n: number) {
     return n <= 8;
@@ -461,6 +476,9 @@ export const AttackSandbox: React.FC<AttackSandboxProps> = ({ externalMode }) =>
           {error}
         </div>
       )}
+
+      {/* Documentary Academic Literature & Intuition Chrome */}
+      <SceneChrome citationKey={submode} />
 
       {/* Main Split Stage: Attack Topology Visualization + Live Decryption Evidence Panel */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">

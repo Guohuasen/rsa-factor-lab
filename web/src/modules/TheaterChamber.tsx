@@ -13,6 +13,7 @@ import {
 import type { AlgoId, AlgoMeta, FactorResult, SampleResult } from '../lib/types';
 import { generateSample, runFactor, truncateBigInt } from '../lib/api';
 import { MathTex } from '../components/MathTex';
+import { SceneChrome } from '../components/SceneChrome';
 import { RhoTheater } from '../theaters/RhoTheater';
 import { EcmTheater } from '../theaters/EcmTheater';
 import { QsTheater } from '../theaters/QsTheater';
@@ -409,6 +410,9 @@ export const TheaterChamber: React.FC<TheaterChamberProps> = ({ algorithms, exte
           {error}
         </div>
       )}
+
+      {/* Documentary Academic Literature & Intuition Chrome */}
+      <SceneChrome citationKey={algo} />
 
       {/* 3. Live Result & Telemetry Strip */}
       {result && (

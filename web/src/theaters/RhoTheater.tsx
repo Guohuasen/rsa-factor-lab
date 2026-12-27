@@ -6,6 +6,7 @@ import type { FactorResult } from '../lib/types';
 import { truncateBigInt } from '../lib/api';
 import { MathTex } from '../components/MathTex';
 import { TimelineBar } from '../components/TimelineBar';
+import { useTheme } from '../lib/theme';
 
 interface RhoTheaterProps {
   result: FactorResult;
@@ -13,6 +14,7 @@ interface RhoTheaterProps {
 }
 
 export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
+  const { palette } = useTheme();
   const steps: any[] = result.viz?.steps ?? [];
   const rhoGraph = result.viz?.crt_rho_graph;
   const canXray = xrayMode && result.crt_available && steps.some((s) => s.crt);
@@ -227,31 +229,31 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
 
     if (xPts.length >= 2) {
       const xGeom = new THREE.BufferGeometry().setFromPoints(xPts);
-      const xLine = new THREE.Line(xGeom, new THREE.LineBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.85 }));
+      const xLine = new THREE.Line(xGeom, new THREE.LineBasicMaterial({ color: palette.pHex, transparent: true, opacity: 0.9 }));
       st.dynamicGroup.add(xLine);
 
       const yGeom = new THREE.BufferGeometry().setFromPoints(yPts);
-      const yLine = new THREE.Line(yGeom, new THREE.LineBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.65 }));
+      const yLine = new THREE.Line(yGeom, new THREE.LineBasicMaterial({ color: palette.qHex, transparent: true, opacity: 0.72 }));
       st.dynamicGroup.add(yLine);
     }
 
     // Trail particles
     const xDotGeom = new THREE.BufferGeometry().setFromPoints(xPts);
-    st.dynamicGroup.add(new THREE.Points(xDotGeom, new THREE.PointsMaterial({ color: 0x67e8f9, size: 0.09, transparent: true, opacity: 0.8 })));
+    st.dynamicGroup.add(new THREE.Points(xDotGeom, new THREE.PointsMaterial({ color: palette.pHex, size: 0.09, transparent: true, opacity: 0.85 })));
 
     const lastX = xPts[xPts.length - 1];
     const lastY = yPts[yPts.length - 1];
     if (lastX && lastY) {
       const tortoiseMesh = new THREE.Mesh(
         new THREE.SphereGeometry(0.13, 20, 20),
-        new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 1.4 })
+        new THREE.MeshStandardMaterial({ color: palette.pHex, emissive: palette.pHex, emissiveIntensity: 1.1 })
       );
       tortoiseMesh.position.copy(lastX);
       st.dynamicGroup.add(tortoiseMesh);
 
       const hareMesh = new THREE.Mesh(
         new THREE.SphereGeometry(0.13, 20, 20),
-        new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 1.4 })
+        new THREE.MeshStandardMaterial({ color: palette.qHex, emissive: palette.qHex, emissiveIntensity: 1.1 })
       );
       hareMesh.position.copy(lastY);
       st.dynamicGroup.add(hareMesh);
@@ -263,7 +265,7 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
 
       const chordGeom = new THREE.BufferGeometry().setFromPoints([lastX, lastY]);
       const chordMat = new THREE.LineBasicMaterial({
-        color: hitFactor || collidedP ? 0xf43f5e : 0x64748b,
+        color: hitFactor || collidedP ? palette.alertHex : 0x64748b,
         transparent: true,
         opacity: hitFactor || collidedP ? 1.0 : 0.35,
       });
@@ -280,19 +282,19 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
           ringPts.push(new THREE.Vector3((R + r * Math.cos(phiHit)) * Math.cos(theta), r * Math.sin(phiHit), (R + r * Math.cos(phiHit)) * Math.sin(theta)));
         }
         const ringGeom = new THREE.BufferGeometry().setFromPoints(ringPts);
-        st.dynamicGroup.add(new THREE.Line(ringGeom, new THREE.LineBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.95 })));
+        st.dynamicGroup.add(new THREE.Line(ringGeom, new THREE.LineBasicMaterial({ color: palette.alertHex, transparent: true, opacity: 0.95 })));
 
         // Glowing crimson singularity beacon at midpoint
         const mid = lastX.clone().add(lastY).multiplyScalar(0.5);
         const pulse = new THREE.Mesh(
           new THREE.SphereGeometry(0.22, 24, 24),
-          new THREE.MeshBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.45 })
+          new THREE.MeshBasicMaterial({ color: palette.alertHex, transparent: true, opacity: 0.45 })
         );
         pulse.position.copy(mid);
         st.dynamicGroup.add(pulse);
       }
     }
-  }, [idx, steps, canXray, result.n]);
+  }, [idx, steps, canXray, result.n, palette]);
 
   // Draw the exact 2D literal Greek letter ρ Functional Graph in Z/pZ
   useEffect(() => {
@@ -391,7 +393,7 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
       ctx.beginPath();
       ctx.moveTo(p1.x, p1.y);
       ctx.lineTo(p2.x, p2.y);
-      ctx.strokeStyle = p2.isCycle ? 'rgba(34, 211, 238, 0.55)' : 'rgba(148, 163, 184, 0.45)';
+      ctx.strokeStyle = p2.isCycle ? palette.pColor : 'rgba(148, 163, 184, 0.42)';
       ctx.stroke();
     }
     // Closing edge from last node back to mu
@@ -401,7 +403,7 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
       ctx.beginPath();
       ctx.moveTo(last.x, last.y);
       ctx.lineTo(entry.x, entry.y);
-      ctx.strokeStyle = 'rgba(34, 211, 238, 0.75)';
+      ctx.strokeStyle = palette.pColor;
       ctx.stroke();
     }
 
@@ -410,7 +412,7 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
     pts.forEach((pt, i) => {
       ctx.beginPath();
       ctx.arc(pt.x, pt.y, i === mu ? nodeR + 1.5 : nodeR, 0, Math.PI * 2);
-      ctx.fillStyle = i === 0 ? '#94a3b8' : i === mu ? '#a78bfa' : pt.isCycle ? '#0ea5e9' : '#475569';
+      ctx.fillStyle = i === 0 ? '#94a3b8' : i === mu ? palette.qColor : pt.isCycle ? palette.pColor : '#57534e';
       ctx.fill();
     });
 
@@ -426,7 +428,7 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
         ctx.beginPath();
         ctx.moveTo(tPos.x, tPos.y);
         ctx.lineTo(hPos.x, hPos.y);
-        ctx.strokeStyle = 'rgba(245, 158, 11, 0.45)';
+        ctx.strokeStyle = palette.qDim;
         ctx.stroke();
         ctx.setLineDash([]);
       }
@@ -434,31 +436,31 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
       if (hPos) {
         ctx.beginPath();
         ctx.arc(hPos.x, hPos.y, 9, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(245, 158, 11, 0.25)';
+        ctx.fillStyle = palette.qDim;
         ctx.fill();
         ctx.beginPath();
         ctx.arc(hPos.x, hPos.y, 5, 0, Math.PI * 2);
-        ctx.fillStyle = '#f59e0b';
+        ctx.fillStyle = palette.qColor;
         ctx.fill();
       }
       if (tPos) {
         ctx.beginPath();
         ctx.arc(tPos.x, tPos.y, 9, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(34, 211, 238, 0.28)';
+        ctx.fillStyle = palette.pDim;
         ctx.fill();
         ctx.beginPath();
         ctx.arc(tPos.x, tPos.y, 5, 0, Math.PI * 2);
-        ctx.fillStyle = '#22d3ee';
+        ctx.fillStyle = palette.pColor;
         ctx.fill();
       }
 
       if (collided && tPos) {
         ctx.beginPath();
         ctx.arc(tPos.x, tPos.y, 18, 0, Math.PI * 2);
-        ctx.strokeStyle = '#f43f5e';
+        ctx.strokeStyle = palette.alertColor;
         ctx.lineWidth = 2.4;
         ctx.stroke();
-        ctx.fillStyle = 'rgba(244, 63, 94, 0.22)';
+        ctx.fillStyle = 'rgba(214, 69, 54, 0.22)';
         ctx.fill();
 
         ctx.fillStyle = '#fda4af';
@@ -468,20 +470,20 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
     }
 
     // Center cycle annotation
-    ctx.fillStyle = '#e2e8f0';
+    ctx.fillStyle = palette.textMain;
     ctx.font = 'bold 13px monospace';
     ctx.textAlign = 'center';
     ctx.fillText(`λ = ${rhoGraph.cycle_length}`, cx, cy - 4);
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = palette.textMuted;
     ctx.font = '11px monospace';
     ctx.fillText(`尾长 μ = ${mu}`, cx, cy + 14);
     ctx.textAlign = 'left';
 
     // Top-left Legend
-    ctx.fillStyle = '#67e8f9';
+    ctx.fillStyle = palette.pColor;
     ctx.font = 'bold 11px system-ui';
     ctx.fillText(`隐藏同余环 Z/${truncateBigInt(rhoGraph.p, 10)}Z 真实 ρ 拓扑`, 12, 20);
-  }, [canXray, rhoGraph, idx, steps, current, result.n]);
+  }, [canXray, rhoGraph, idx, steps, current, result.n, palette]);
 
   const activeMeta = result.viz?.active_attempt;
 

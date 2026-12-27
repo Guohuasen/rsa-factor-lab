@@ -1,0 +1,133 @@
+export interface AcademicCitation {
+  year: string;
+  latinTitle: string;
+  titleZh: string;
+  author: string;
+  paper: string;
+  venue: string;
+  sealChar: string;
+  intuition: string;
+}
+
+export const ACADEMIC_CITATIONS: Record<string, AcademicCitation> = {
+  rho: {
+    year: '1975',
+    latinTitle: 'METHODUS RHO · COLLISIO MODULO P',
+    titleZh: 'Pollard ρ 算法',
+    author: 'John M. Pollard',
+    paper: 'A Monte Carlo Method for Factorization',
+    venue: 'BIT Numerical Mathematics, 15(3), 331–334',
+    sealChar: '环',
+    intuition: '核心直觉：依据生日悖论，随机迭代序列在未知小素数 p 下只需约 √p 步就会绕回成“ρ”形闭环，而模 q 尚未成环，两者差值与 N 取最大公约数即可剥离 p。',
+  },
+  ecm: {
+    year: '1987',
+    latinTitle: 'CURVAE ELLIPTICAE · FRACTURA AD INFINITUM',
+    titleZh: 'Lenstra 椭圆曲线分解法',
+    author: 'Hendrik W. Lenstra Jr.',
+    paper: 'Factoring Integers with Elliptic Curves',
+    venue: 'Annals of Mathematics, 126(3), 649–673',
+    sealChar: '裂',
+    intuition: '核心直觉：把固定的 p−1 换成可随意重抽的随机椭圆曲线群阶 #E(Fp)。只要抽中一条群阶光滑的幸运曲线，点倍乘就会在 mod p 撞入无穷远点 𝒪，导致斜率求逆失败并泄露 p。',
+  },
+  qs: {
+    year: '1981',
+    latinTitle: 'CRIBRUM QUADRATICUM · CONGRUENTIA QUADRATORUM',
+    titleZh: '二次筛法 (Quadratic Sieve)',
+    author: 'Carl Pomerance',
+    paper: 'Analysis and Comparison of Some Integer Factoring Algorithms',
+    venue: 'Computational Methods in Number Theory, 1982',
+    sealChar: '筛',
+    intuition: '核心直觉：放弃寻找特殊因子结构，改从抛物线 x²−N 中筛出能被小素数完全拆解的光滑数，再用模 2 线性代数消元把它们乘成平方数，构造 X² ≡ Y² (mod N) 进而分解。',
+  },
+  fermat: {
+    year: '1643',
+    latinTitle: 'DIFFERENTIA QUADRATORUM',
+    titleZh: 'Fermat 平方差分解法',
+    author: 'Pierre de Fermat',
+    paper: 'Letter to Marin Mersenne (c. 1643)',
+    venue: 'Oeuvres de Fermat, Vol. II',
+    sealChar: '方',
+    intuition: '核心直觉：任意奇合数都能写成 N = a² − b² = (a−b)(a+b)。若 RSA 两个素数 p、q 靠得太近，中点 a = (p+q)/2 就紧贴着 √N，几步之内即可瞬间击破。',
+  },
+  pminus1: {
+    year: '1974',
+    latinTitle: 'ORDO MULTIPLICATIVUS · COLLAPSUS AD UNITATEM',
+    titleZh: 'Pollard p − 1 算法',
+    author: 'John M. Pollard',
+    paper: 'Theorems on Factorization and Primality Testing',
+    venue: 'Proc. Cambridge Phil. Soc., 76(3), 521–528',
+    sealChar: '幂',
+    intuition: '核心直觉：由费马小定理 a^(p−1) ≡ 1 (mod p)。若 p−1 全由小素数相乘构成（B₁-光滑），把底数连乘至 B₁ 的公倍数次幂就会在 mod p 坍缩为 1，从而 gcd(a^M − 1, N) = p。',
+  },
+  pplus1: {
+    year: '1982',
+    latinTitle: 'SEQUENTIA LUCAE · EXTENSIO QUADRATICA',
+    titleZh: 'Williams p + 1 算法',
+    author: 'Hugh C. Williams',
+    paper: 'A p + 1 Method of Factoring',
+    venue: 'Mathematics of Computation, 39(159), 225–234',
+    sealChar: '扩',
+    intuition: '核心直觉：若 p−1 安全但 p+1 恰好光滑，可利用 Lucas 序列 V_k(P, 1) 跃入二次扩域 F_(p²)，此时群阶变为 p+1，坍缩目标由 1 变为 2，同样一击剥离素因子 p。',
+  },
+  trial: {
+    year: '240 BCE',
+    latinTitle: 'CRIBRUM ERATOSTHENIS · DIVISIO DIRECTA',
+    titleZh: '经典试除法',
+    author: 'Eratosthenes of Cyrene',
+    paper: 'Sieve of Eratosthenes & Direct Trial Division',
+    venue: 'Alexandria Mathematical Tradition',
+    sealChar: '除',
+    intuition: '核心直觉：任何合数 N 必有不超过 √N 的素因子。最朴素的基准线，复杂度 O(√N) 随密钥位数指数爆炸，因此仅适合过滤极小素因子。',
+  },
+  batch_gcd: {
+    year: '2012',
+    latinTitle: 'ARBOR PRODUCTI ET RESIDUI · COLLISIO CLAVIUM',
+    titleZh: 'Batch GCD 全网密钥碰撞攻击',
+    author: 'N. Heninger, Z. Durumeric, E. Wustrow, J. A. Halderman',
+    paper: 'Mining Your Ps and Qs: Detection of Widespread Weak Keys in Network Devices',
+    venue: 'USENIX Security Symposium, 2012',
+    sealChar: '破',
+    intuition: '核心直觉：即便单个 RSA 密钥足够长，只要多台设备随机数熵不足抽中同一个素数 p，欧几里得算法只需微秒级即可求出 gcd(N₁, N₂) = p，直接还原双方私钥。',
+  },
+  wiener: {
+    year: '1990',
+    latinTitle: 'FRACTIONES CONTINUAE · EXPONENS PARVUS',
+    titleZh: 'Wiener 小私钥连分数攻击',
+    author: 'Michael J. Wiener',
+    paper: 'Cryptanalysis of Short RSA Secret Exponents',
+    venue: 'IEEE Transactions on Information Theory, 36(3), 553–558',
+    sealChar: '连',
+    intuition: '核心直觉：由 ed − kφ(N) = 1 两边同除 dN 可得 |e/N − k/d| 极小。若私钥 d < N^(1/4)/3，k/d 必然出现在 e/N 的连分数渐近分数序列中，多项式时间直接破解。',
+  },
+  weak: {
+    year: '1977',
+    latinTitle: 'CRYPTOSYSTEMA RSA · STRUCTURA DEBILIS',
+    titleZh: 'RSA 密钥结构缺陷攻破演练',
+    author: 'R. L. Rivest, A. Shamir, L. Adleman',
+    paper: 'A Method for Obtaining Digital Signatures and Public-Key Cryptosystems',
+    venue: 'Communications of the ACM, 21(2), 1978',
+    sealChar: '鉴',
+    intuition: '核心直觉：RSA 的安全性建立在“乘积易、分解难”的陷门之上。任何偏离随机均匀素数的捷径（如素数过近或 p−1 光滑）都会让这道高墙瞬间坍塌。',
+  },
+  arena: {
+    year: '1977–2020',
+    latinTitle: 'COMPLEXITAS ASYMPTOTICA · SPATIUM PHASIS',
+    titleZh: '经典与亚指数复杂度相空间',
+    author: 'Pomerance · Lenstra · Boudot et al.',
+    paper: 'From Trial Division to RSA-250 (829-bit GNFS Record, 2020)',
+    venue: 'Advances in Cryptology — CRYPTO 2020',
+    sealChar: '界',
+    intuition: '核心直觉：没有“万能最快”的分解算法——每种密钥缺陷都在 3D 相空间中挖出一条专属“捕猎谷”；而对无缺陷强密钥，经典计算被锁死在 GNFS 亚指数高墙 L_N[1/3] 之下。',
+  },
+  shor: {
+    year: '1994',
+    latinTitle: 'TRANSFORMATA FOURIER QUANTICA · PERIODUS R',
+    titleZh: 'Shor 量子周期发现算法',
+    author: 'Peter W. Shor',
+    paper: 'Algorithms for Quantum Computation: Discrete Logarithms and Factoring',
+    venue: '35th IEEE Symposium on Foundations of Computer Science (FOCS)',
+    sealChar: '量',
+    intuition: '核心直觉：Shor 将大整数分解转化为寻找 f(x)=a^x mod N 的周期 r。量子傅里叶变换让周期频率处的复数相量同向相长叠加、非周期处完全抵消，把指数高墙降维至多项式时间。',
+  },
+};

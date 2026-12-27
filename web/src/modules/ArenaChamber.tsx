@@ -14,6 +14,7 @@ import {
 import type { AlgoId, AlgoMeta, LandscapeResponse, SampleResult } from '../lib/types';
 import { fetchLandscape, generateSample, openArenaStream, truncateBigInt } from '../lib/api';
 import { MathTex } from '../components/MathTex';
+import { SceneChrome } from '../components/SceneChrome';
 
 interface ArenaChamberProps {
   algorithms: AlgoMeta[];
@@ -398,6 +399,7 @@ export const ArenaChamber: React.FC<ArenaChamberProps> = ({ algorithms, external
 
   return (
     <div className="flex flex-col gap-3">
+      <SceneChrome citationKey="arena" />
       {/* Top Split: Live 7-Algorithm Concurrent Race Arena + 3D WebGL Complexity Landscape */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
         {/* Left 5 cols: Real-Time SSE Multi-Algorithm Race Track */}

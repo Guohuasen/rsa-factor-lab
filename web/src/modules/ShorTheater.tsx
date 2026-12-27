@@ -3,6 +3,8 @@ import { Atom, CheckCircle2, Sparkles, Waves } from 'lucide-react';
 import type { ShorResponse } from '../lib/types';
 import { runShor } from '../lib/api';
 import { MathTex } from '../components/MathTex';
+import { SceneChrome } from '../components/SceneChrome';
+import { useTheme } from '../lib/theme';
 
 const PRESET_NS = [15, 21, 33, 35, 55, 77, 91, 143];
 
@@ -11,6 +13,7 @@ interface ShorTheaterProps {
 }
 
 export const ShorTheater: React.FC<ShorTheaterProps> = ({ externalParams }) => {
+  const { palette } = useTheme();
   const [nVal, setNVal] = useState(21);
   const [aVal, setAVal] = useState(2);
   const [x0, setX0] = useState(0);
@@ -355,6 +358,8 @@ export const ShorTheater: React.FC<ShorTheaterProps> = ({ externalParams }) => {
           {error}
         </div>
       )}
+
+      <SceneChrome citationKey="shor" />
 
       {/* Top Split: Modular Periodicity + Interactive Complex Phasor Wheel */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
