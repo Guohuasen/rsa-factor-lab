@@ -208,7 +208,7 @@ export const EcmTheater: React.FC<EcmTheaterProps> = ({ result, xrayMode }) => {
         ctx.fillStyle = pInf ? '#fda4af' : '#fde68a';
         ctx.font = 'bold 11px system-ui';
         ctx.fillText(
-          pInf ? '⚡ 撞入无穷远点 𝒪_p！分母 ≡ 0 (mod p)' : '✓ 仍处于有限点（分母 ≢ 0 mod p）→ 成功分离因子！',
+          pInf ? '到达无穷远点 𝒪_p：分母 ≡ 0 (mod p)' : '仍处于有限点（分母 ≢ 0 mod p），满足因子分离条件',
           padL + 8,
           padT + 18
         );
@@ -216,14 +216,14 @@ export const EcmTheater: React.FC<EcmTheaterProps> = ({ result, xrayMode }) => {
         ctx.fillStyle = qInf ? '#fda4af' : '#fde68a';
         ctx.font = 'bold 11px system-ui';
         ctx.fillText(
-          qInf ? '⚡ 撞入无穷远点 𝒪_q！分母 ≡ 0 (mod q)' : '✓ 仍处于有限点（分母 ≢ 0 mod q）→ 成功分离因子！',
+          qInf ? '到达无穷远点 𝒪_q：分母 ≡ 0 (mod q)' : '仍处于有限点（分母 ≢ 0 mod q），满足因子分离条件',
           padL + 8,
           padT + 18
         );
       } else {
         ctx.fillStyle = '#fda4af';
         ctx.font = 'bold 11px system-ui';
-        ctx.fillText('⚡ 斜率分母不可逆！泄露非平凡素因子', padL + 8, padT + 18);
+        ctx.fillText('斜率分母不可逆，求得非平凡公因子', padL + 8, padT + 18);
       }
     }
 
@@ -294,7 +294,7 @@ export const EcmTheater: React.FC<EcmTheaterProps> = ({ result, xrayMode }) => {
                 {canXray && crtCurve && (
                   crtCurve.order_p_smooth_b1 ? (
                     <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 ring-1 ring-emerald-400/40">
-                      <CheckCircle2 className="h-3 w-3" /> 群阶 B₁-光滑！
+                      <CheckCircle2 className="h-3 w-3" /> 群阶 B₁-光滑
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1 rounded-full bg-slate-800/80 px-2 py-0.5 text-[10px] text-slate-300 ring-1 ring-slate-700">
@@ -334,7 +334,7 @@ export const EcmTheater: React.FC<EcmTheaterProps> = ({ result, xrayMode }) => {
                   {crtCurve && (
                     crtCurve.order_q_smooth_b1 ? (
                       <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 ring-1 ring-emerald-400/40">
-                        <CheckCircle2 className="h-3 w-3" /> 群阶 B₁-光滑！
+                        <CheckCircle2 className="h-3 w-3" /> 群阶 B₁-光滑
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] text-amber-200 ring-1 ring-amber-400/30">

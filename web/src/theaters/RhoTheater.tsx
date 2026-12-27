@@ -490,7 +490,7 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
 
         ctx.fillStyle = '#fda4af';
         ctx.font = 'bold 11px system-ui';
-        ctx.fillText('⚡ 模 p 碰撞！gcd = p', Math.min(W - 130, tPos.x + 14), Math.max(24, tPos.y - 12));
+        ctx.fillText('模 p 碰撞：gcd = p', Math.min(W - 130, tPos.x + 14), Math.max(24, tPos.y - 12));
       }
     }
 
@@ -540,7 +540,7 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
               <p className="mt-1 text-xs text-slate-400">
                 {canXray
                   ? '青色管壁经线 = mod p · 琥珀主环纬线 = mod q · 鼠标左键拖拽旋转 3D 环面'
-                  : '在 Z/nZ 中迭代点看似完全随机，请点击右上角开启『CRT 透视镜』揭示隐藏环面！'}
+                  : '当前为模 N 盲态视角，点击右上角可开启 CRT 事后投影视图'}
               </p>
             </div>
             <button

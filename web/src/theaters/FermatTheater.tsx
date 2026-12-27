@@ -123,7 +123,7 @@ export const FermatTheater: React.FC<FermatTheaterProps> = ({ result }) => {
         ctx.stroke();
         ctx.fillStyle = '#fda4af';
         ctx.font = 'bold 11px system-ui';
-        ctx.fillText(`⚡ 命中完全平方 b²! (a − ⌈√N⌉ = ${s.a_offset})`, Math.max(padL, px - 190), py - 18);
+        ctx.fillText(`命中完全平方 b² (a − ⌈√N⌉ = ${s.a_offset})`, Math.max(padL, px - 190), py - 18);
       }
     }
 

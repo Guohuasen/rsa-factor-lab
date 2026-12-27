@@ -228,10 +228,10 @@ export const QsTheater: React.FC<QsTheaterProps> = ({ result }) => {
           {matrixState.activeStep && (
             <span className="rounded-full bg-slate-900/90 px-2.5 py-0.5 font-mono-num text-[11px] text-cyan-200 ring-1 ring-cyan-500/30">
               {matrixState.activeStep.kind === 'xor_cancel'
-                ? `⚡ 行 R${matrixState.activeStep.row} ⊕ 主元行 R${matrixState.activeStep.pivot_row}（消去列 p=${factorBase[matrixState.activeStep.pivot_col] ?? '?'}）`
+                ? `行 R${matrixState.activeStep.row} ⊕ 主元行 R${matrixState.activeStep.pivot_row}（消去列 p=${factorBase[matrixState.activeStep.pivot_col] ?? '?'}）`
                 : matrixState.activeStep.kind === 'pivot_insert'
                 ? `登记主元行 R${matrixState.activeStep.row}（主元列 p=${factorBase[matrixState.activeStep.pivot_col] ?? '?'}）`
-                : `🎯 零向量诞生！组合行 {${(matrixState.activeStep.selected_rows || []).map((r: number) => `R${r}`).join(', ')}}`}
+                : `得到零向量：组合行 {${(matrixState.activeStep.selected_rows || []).map((r: number) => `R${r}`).join(', ')}}`}
             </span>
           )}
         </div>

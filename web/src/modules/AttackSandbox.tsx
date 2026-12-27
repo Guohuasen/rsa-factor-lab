@@ -22,7 +22,7 @@ interface AttackSandboxProps {
 export const AttackSandbox: React.FC<AttackSandboxProps> = ({ externalMode }) => {
   const { palette } = useTheme();
   const [submode, setSubmode] = useState<'batch_gcd' | 'wiener' | 'weak'>('batch_gcd');
-  const [plaintext, setPlaintext] = useState('机密报文：RSA 密钥参数存在数学缺陷，现场 1 秒解密！');
+  const [plaintext, setPlaintext] = useState('课程汇报定于周五下午三点举行。');
   const [seed, setSeed] = useState(42);
   const [fleetSize, setFleetSize] = useState(16);
   const [bits, setBits] = useState(64);
@@ -189,10 +189,10 @@ export const AttackSandbox: React.FC<AttackSandboxProps> = ({ externalMode }) =>
       ctx.textAlign = 'center';
       ctx.fillStyle = '#e2e8f0';
       ctx.font = 'bold 12px system-ui';
-      ctx.fillText(`Batch GCD 全网密钥碰撞拓扑`, cx, 22);
+      ctx.fillText(`Batch GCD 公钥共享素数关系图（演示样本）`, cx, 22);
       ctx.fillStyle = '#94a3b8';
       ctx.font = '11px system-ui';
-      ctx.fillText(`红线连接的设备共享同一素因子 p，无需暴力分解即秒破私钥`, cx, 39);
+      ctx.fillText(`红线连接的两个公钥共享同一素因子 p，可通过最大公约数直接求得因子`, cx, 39);
       ctx.textAlign = 'left';
     } else {
       // Bernstein Product Tree -> Remainder Tree layered visualization!
@@ -384,9 +384,9 @@ export const AttackSandbox: React.FC<AttackSandboxProps> = ({ externalMode }) =>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap gap-2">
             {[
-              { id: 'batch_gcd' as const, icon: Network, label: 'Batch GCD · 全网密钥共享素数崩溃', badge: 'Heninger 2012' },
-              { id: 'wiener' as const, icon: TrendingDown, label: 'Wiener 攻击 · 连分数秒破小私钥 d', badge: 'd < N^{1/4}/3' },
-              { id: 'weak' as const, icon: ShieldAlert, label: '弱素数密钥现场攻破与解密', badge: 'Fermat / p−1' },
+              { id: 'batch_gcd' as const, icon: Network, label: 'Batch GCD · 公钥共享素数检测', badge: 'Heninger 2012' },
+              { id: 'wiener' as const, icon: TrendingDown, label: 'Wiener 攻击 · 小私钥连分数恢复', badge: 'd < N^{1/4}/3' },
+              { id: 'weak' as const, icon: ShieldAlert, label: '弱素数参数分解与解密示例', badge: 'Fermat / p−1' },
             ].map((m) => {
               const Icon = m.icon;
               const active = submode === m.id;
@@ -427,7 +427,7 @@ export const AttackSandbox: React.FC<AttackSandboxProps> = ({ externalMode }) =>
             }`}
           >
             <Zap className="h-3.5 w-3.5 fill-current" />
-            {loading ? '正在执行破译…' : '重新加密并破译'}
+            {loading ? '正在运行示例…' : '重新生成并验证'}
           </button>
         </div>
 
@@ -435,7 +435,7 @@ export const AttackSandbox: React.FC<AttackSandboxProps> = ({ externalMode }) =>
         <div className="flex flex-wrap items-center gap-2.5 text-xs">
           <div className="flex min-w-[260px] flex-1 items-center gap-2 rounded-xl border border-slate-700/80 bg-slate-950/90 px-3 py-2">
             <Lock className="h-3.5 w-3.5 text-amber-400" />
-            <span className="whitespace-nowrap text-slate-400">待加密明文:</span>
+            <span className="whitespace-nowrap text-slate-400">待加密示例明文:</span>
             <input
               type="text"
               value={plaintext}
@@ -464,8 +464,8 @@ export const AttackSandbox: React.FC<AttackSandboxProps> = ({ externalMode }) =>
               onChange={(e) => setWeakness(e.target.value as 'close' | 'smooth')}
               className="rounded-xl border border-slate-700/80 bg-slate-950/90 px-3 py-2 text-slate-200 outline-none"
             >
-              <option value="close">缺陷类型：两素因子极近 (Fermat 秒破)</option>
-              <option value="smooth">缺陷类型：p−1 光滑素数 (Pollard p−1 秒破)</option>
+              <option value="close">参数类型：相近素因子（适用 Fermat）</option>
+              <option value="smooth">参数类型：p−1 光滑素数（适用 Pollard p−1）</option>
             </select>
           )}
 
@@ -552,13 +552,13 @@ export const AttackSandbox: React.FC<AttackSandboxProps> = ({ externalMode }) =>
               <div className="text-center">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/20 px-3 py-1 text-xs font-bold text-rose-300 ring-1 ring-rose-500/40">
                   <ShieldAlert className="h-4 w-4" />
-                  密钥结构审计击穿：{weakRes.weakness === 'close' ? '素因子过近 |p−q| 极小' : 'p−1 为光滑合数'}
+                  弱参数结构检测：{weakRes.weakness === 'close' ? '两素因子间距过近' : 'p−1 为光滑合数'}
                 </span>
                 <h3 className="mt-3 text-lg font-bold text-slate-100">
-                  仅用 <span className="font-mono-num text-rose-400">{weakRes.steps_taken}</span> 步（{weakRes.elapsed_ms} ms）击破 {weakRes.bits}-bit RSA 公钥
+                  本次示例用 <span className="font-mono-num text-rose-400">{weakRes.steps_taken}</span> 步（实测 {weakRes.elapsed_ms} ms）分解了 {weakRes.bits}-bit 教学模数
                 </h3>
                 <p className="mt-1 text-xs text-slate-400">
-                  即便模数位宽达到 {weakRes.bits} bit，只要素数生成器违背安全准则（如双素数距离过近或 p−1 缺少大素因子），攻击者即可在毫秒级恢复私钥 d。
+                  该示例说明：即使模数达到 {weakRes.bits} bit，若素数生成存在明显结构弱点（如间距过近或 p−1 仅含小素因子），专用算法仍可在本次教学规模内推导出私钥 d。
                 </p>
               </div>
               <div className="grid grid-cols-2 gap-3 font-mono-num text-xs">
@@ -581,11 +581,11 @@ export const AttackSandbox: React.FC<AttackSandboxProps> = ({ externalMode }) =>
             <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
               <span className="flex items-center gap-2 text-xs font-bold text-slate-100">
                 <KeyRound className="h-4 w-4 text-rose-400" />
-                实战证据链：加密 → 攻击 → 私钥还原 → 解密
+                本次验证记录：加密 → 恢复私钥 → 解密核对
               </span>
               {activeDecryptDemo?.decryption_verified && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300 ring-1 ring-emerald-400/40">
-                  <CheckCircle2 className="h-3 w-3" /> 明文 100% 还原
+                  <CheckCircle2 className="h-3 w-3" /> 本次核对通过（两段文本一致）
                 </span>
               )}
             </div>
@@ -635,17 +635,17 @@ export const AttackSandbox: React.FC<AttackSandboxProps> = ({ externalMode }) =>
           <div className="rounded-xl border border-slate-800/80 bg-slate-950/70 p-3 text-[11px] leading-relaxed text-slate-400">
             {submode === 'batch_gcd' && (
               <>
-                <strong className="text-slate-200">机理说明：</strong> 现实中大量物联网设备开机熵池枯竭，导致不同公钥重复抽中同一素数 <MathTex tex="p" />。Bernstein 乘积树/余数树无需逐对计算，以近线性复杂度即可瞬间筛出全网碰撞密钥。
+                <strong className="text-slate-200">原理说明：</strong> Heninger 等人在 2012 年的实测研究中指出，部分网络设备因启动阶段随机数熵不足而生成共享素数 <MathTex tex="p" /> 的 RSA 公钥。Bernstein 乘积树与余数树无需逐对求最大公约数，可在近线性复杂度内筛出存在公因子的密钥对。
               </>
             )}
             {submode === 'wiener' && (
               <>
-                <strong className="text-slate-200">机理说明：</strong> 为加速解密若将私钥 <MathTex tex="d" /> 选得过小（<MathTex tex="d < \frac{1}{3}N^{1/4}" />），则 <MathTex tex="\frac{k}{d}" /> 必为 <MathTex tex="\frac{e}{N}" /> 的连分数渐近分数，多项式时间直接解出 <MathTex tex="p, q" />。
+                <strong className="text-slate-200">原理说明：</strong> 当私钥指数 <MathTex tex="d" /> 选得过小（满足 <MathTex tex="d < \frac{1}{3}N^{1/4}" /> 等条件）时，<MathTex tex="\frac{k}{d}" /> 会出现在 <MathTex tex="\frac{e}{N}" /> 的连分数渐近分数序列中，可在多项式时间内求解出 <MathTex tex="p, q" />。
               </>
             )}
             {submode === 'weak' && (
               <>
-                <strong className="text-slate-200">安全工程启示：</strong> RSA 安全不仅取决于模数总位宽，还要求双素数满足足够间隔 <MathTex tex="|p-q|" /> 与非光滑结构，否则专用分解算法将在亚毫秒级击溃加密。
+                <strong className="text-slate-200">原理说明：</strong> RSA 参数安全性不仅取决于模数总位宽，还需要双素数保持足够间距 <MathTex tex="|p-q|" /> 并避免 <MathTex tex="p\pm 1" /> 过于光滑；否则对应的专用分解算法可在本教学示例中以较少步数分解模数。
               </>
             )}
           </div>

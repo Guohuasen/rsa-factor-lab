@@ -445,11 +445,11 @@ export const ArenaChamber: React.FC<ArenaChamberProps> = ({ algorithms, external
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-2 text-xs font-bold text-slate-100">
               <Flag className="h-4 w-4 text-cyan-400" />
-              7 大算法实时并发竞技场 (SSE 流式推送)
+              方法比较：同一样本七种算法并发对照
             </span>
             {winner && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-2.5 py-0.5 text-[11px] font-bold text-amber-200 ring-1 ring-amber-400/50">
-                <Trophy className="h-3 w-3" /> 冠军：{winner.name}
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200 ring-1 ring-amber-400/50">
+                <Trophy className="h-3 w-3" /> 本次最快：{winner.name}
               </span>
             )}
           </div>
@@ -469,11 +469,11 @@ export const ArenaChamber: React.FC<ArenaChamberProps> = ({ algorithms, external
               }}
               className="flex-1 rounded-xl border border-slate-700 bg-slate-950/90 px-2.5 py-1.5 text-slate-200 outline-none"
             >
-              <option value="close">相近素因子（Fermat 捕猎谷）</option>
-              <option value="smooth_minus">p−1 光滑（Pollard p−1 捕猎谷）</option>
-              <option value="smooth_plus">p+1 光滑（Williams p+1 捕猎谷）</option>
-              <option value="small">含较小因子（Trial/ρ/ECM 胜出）</option>
-              <option value="balanced">平衡双素数（ρ / QS 对决）</option>
+              <option value="close">相近素因子（适合 Fermat）</option>
+              <option value="smooth_minus">p−1 光滑（适合 Pollard p−1）</option>
+              <option value="smooth_plus">p+1 光滑（适合 Williams p+1）</option>
+              <option value="small">含较小因子（适合试除 / ρ / ECM）</option>
+              <option value="balanced">平衡双素数（对比 ρ / QS）</option>
             </select>
             <button
               type="button"
@@ -491,7 +491,7 @@ export const ArenaChamber: React.FC<ArenaChamberProps> = ({ algorithms, external
                 palette.isDoc ? 'bg-[#e3c37f] text-[#05050a]' : 'bg-cyan-500 text-slate-950'
               }`}
             >
-              <Play className="h-3 w-3 fill-current" /> {racing ? '竞速中…' : '开跑'}
+              <Play className="h-3 w-3 fill-current" /> {racing ? '运行中…' : '开始比较'}
             </button>
           </div>
 
@@ -543,7 +543,7 @@ export const ArenaChamber: React.FC<ArenaChamberProps> = ({ algorithms, external
                             : 'bg-slate-800 text-slate-500'
                         }`}
                       >
-                        {isFirst ? '🏆 胜出' : won ? '已分解' : r.status === 'running' ? '运算中' : '超预算'}
+                        {isFirst ? '本次最快' : won ? '已分解' : r.status === 'running' ? '运行中' : '超预算'}
                       </span>
                     </div>
                   </div>
@@ -620,10 +620,10 @@ export const ArenaChamber: React.FC<ArenaChamberProps> = ({ algorithms, external
           {/* Bottom Legend & Milestones */}
           <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-t from-slate-950/95 via-slate-950/80 to-transparent px-4 py-3 text-[11px]">
             <div className="flex flex-wrap items-center gap-3">
-              <span className="flex items-center gap-1 text-violet-300"><i className="h-2.5 w-2.5 rounded-sm bg-violet-500" /> GNFS 高原 (L[1/3])</span>
-              <span className="flex items-center gap-1 text-emerald-300"><i className="h-2.5 w-2.5 rounded-sm bg-emerald-500" /> QS 山脊 (L[1/2])</span>
-              <span className="flex items-center gap-1 text-cyan-300"><i className="h-2.5 w-2.5 rounded-sm bg-cyan-400" /> ECM/ρ 斜坡</span>
-              <span className="flex items-center gap-1 text-rose-300"><i className="h-2.5 w-2.5 rounded-sm bg-rose-500" /> Fermat/光滑 捕猎深谷</span>
+              <span className="flex items-center gap-1 text-violet-300"><i className="h-2.5 w-2.5 rounded-sm bg-violet-500" /> GNFS 主导区 (L[1/3])</span>
+              <span className="flex items-center gap-1 text-emerald-300"><i className="h-2.5 w-2.5 rounded-sm bg-emerald-500" /> QS 主导区 (L[1/2])</span>
+              <span className="flex items-center gap-1 text-cyan-300"><i className="h-2.5 w-2.5 rounded-sm bg-cyan-400" /> ECM / ρ 主导区</span>
+              <span className="flex items-center gap-1 text-rose-300"><i className="h-2.5 w-2.5 rounded-sm bg-rose-500" /> Fermat / 光滑优势区</span>
               <span className="flex items-center gap-1 text-yellow-300"><i className="h-2.5 w-2.5 rounded-full bg-yellow-300" /> 本机实测点</span>
             </div>
             <MathTex tex="L_N[\alpha, c] = \exp(c(\ln N)^\alpha (\ln\ln N)^{1-\alpha})" className="text-slate-300" />

@@ -333,9 +333,9 @@ export const ShorTheater: React.FC<ShorTheaterProps> = ({ externalParams }) => {
       {/* Control Header */}
       <div className="glass-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3 text-xs">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="flex items-center gap-1.5 font-bold text-violet-300">
+          <span className="flex items-center gap-1.5 font-bold text-[#f4e2b3]">
             <Atom className="h-4 w-4" />
-            量子终章 · Shor 算法 QFT 周期发现
+            Shor 算法 · QFT 周期发现示例
           </span>
           <div className="flex flex-wrap gap-1">
             {PRESET_NS.map((val) => (

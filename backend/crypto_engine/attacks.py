@@ -101,7 +101,7 @@ def run_batch_gcd_attack(
     fleet_size: int = 16,
     bits: int = 64,
     seed: int = 42,
-    plaintext: str = "SECRET: RSA 共享素数导致批量私钥瞬间崩溃!",
+    plaintext: str = "课程汇报定于周五下午三点举行。",
     custom_moduli: list[str] | None = None,
 ) -> dict[str, Any]:
     """Build an RSA certificate fleet with realistic PRNG entropy collisions and crack them via Batch GCD."""
@@ -295,7 +295,7 @@ def _generate_wiener_key(bits: int, seed: int) -> dict[str, int]:
 def run_wiener_attack(
     bits: int = 96,
     seed: int = 42,
-    plaintext: str = "WIENER ATTACK: 私钥指数 d 过小被连分数渐近分数秒破!",
+    plaintext: str = "课程汇报定于周五下午三点举行。",
     custom_n: str | None = None,
     custom_e: str | None = None,
 ) -> dict[str, Any]:
@@ -416,7 +416,7 @@ def run_weak_key_exploit(
     weakness: str = "close",
     bits: int = 80,
     seed: int = 42,
-    plaintext: str = "RSA 密钥生成缺陷演示：仅靠公钥即还原明文!",
+    plaintext: str = "课程汇报定于周五下午三点举行。",
 ) -> dict[str, Any]:
     t0 = time.perf_counter()
     bits = max(32, min(128, int(bits)))

@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Pause, Play, X } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw, X } from 'lucide-react';
 
 interface DocumentaryIntroProps {
   open: boolean;
@@ -10,6 +10,7 @@ interface DocumentaryIntroProps {
 interface Chapter {
   id: string;
   stamp: string;
+  shortLabel: string;
   titleZh: string;
   latin: string;
   citation: string;
@@ -22,95 +23,184 @@ const CHAPTERS: Chapter[] = [
   {
     id: 'title',
     stamp: '引言',
+    shortLabel: '引言',
     titleZh: '分解的形状：乘法易，分解难',
     latin: 'PROLOGUS · DE FORMA FACTORIZATIONIS',
     citation: 'Rivest, Shamir & Adleman · RSA (1977) · Comm. ACM 1978',
     seal: '序',
-    caption: '给定两个大素数 p 与 q，计算乘积 N 只需微秒；但从 N 逆向还原 p 与 q，至今仍是公钥密码学的核心难题。',
+    caption: '已知两个大素数 p 与 q 时，计算乘积 N = p·q 的代价为多项式级；而由 N 逆向分解出 p 与 q，至今仍是公钥密码学的核心难题。',
     durationMs: 6800,
   },
   {
     id: 'rho',
     stamp: '1975',
-    titleZh: 'Pollard ρ：随机序列为何在模 p 提前成环',
+    shortLabel: '1975 ρ',
+    titleZh: 'Pollard ρ：迭代序列在模 p 下提前成环',
     latin: 'METHODUS RHO · COLLISIO MODULO P',
     citation: 'J. M. Pollard · BIT Numerical Mathematics, 1975',
     seal: '环',
-    caption: '在模 N 视角下序列看似杂乱；经中国剩余定理投影到模 p 后，迭代路径约 √p 步便收口成环，差值取最大公约数即可分离因子。',
+    caption: '在模 N 视角下序列呈现近似随机跳跃；经中国剩余定理投影至模 p 后，序列通常在约 √p 步内进入循环，对差值求最大公约数可分离因子。',
     durationMs: 7200,
   },
   {
     id: 'ecm',
     stamp: '1987',
-    titleZh: 'Lenstra ECM：椭圆曲线求逆失败为何暴露因子',
+    shortLabel: '1987 ECM',
+    titleZh: 'Lenstra ECM：椭圆曲线求逆失败暴露公因子',
     latin: 'CURVAE ELLIPTICAE · FRACTURA AD INFINITUM',
     citation: 'H. W. Lenstra Jr. · Annals of Mathematics, 1987',
     seal: '裂',
-    caption: '当某条随机椭圆曲线在模 p 下群阶光滑、点乘撞入无穷远点 𝒪 时，斜率分母在模 p 为零而在模 q 非零，直接泄露素因子。',
+    caption: '当所选椭圆曲线在模 p 下的群阶光滑、点乘先到达无穷远点 𝒪 时，斜率分母在模 p 为零而在模 q 非零，求逆失败即可给出素因子。',
     durationMs: 7200,
   },
   {
     id: 'shor',
     stamp: '1994',
-    titleZh: 'Shor 算法：量子傅里叶变换如何提取周期',
+    shortLabel: '1994 Shor',
+    titleZh: 'Shor 算法：量子傅里叶变换提取模幂周期',
     latin: 'TRANSFORMATA FOURIER QUANTICA',
     citation: 'Peter W. Shor · IEEE FOCS, 1994',
     seal: '量',
-    caption: 'Shor 将整数分解转化为求模幂周期 r；量子傅里叶变换让周期频率处的复相量同向叠加，将求解代价降至多项式级。',
+    caption: 'Shor 将整数分解归约为求 f(x) = a^x mod N 的周期 r；量子傅里叶变换使周期频率处的复相量同向叠加，理论复杂度为多项式级。',
     durationMs: 7200,
   },
   {
     id: 'attacks',
     stamp: '2012',
-    titleZh: 'Batch GCD：两把公钥共享素数如何直接破解',
+    shortLabel: '2012 GCD',
+    titleZh: 'Batch GCD：公钥共享素数导致批量泄露',
     latin: 'MINING YOUR PS AND QS · ARBOR PRODUCTI',
     citation: 'N. Heninger et al. · USENIX Security, 2012',
     seal: '破',
-    caption: '即便密钥长度达标，设备随机数熵不足也会导致不同公钥抽中同一素数，乘积树与余数树可在近线性时间内批量定位并破解私钥。',
+    caption: '若不同设备因随机数熵不足而生成共享同一素因子的 RSA 公钥，利用乘积树与余数树可在近线性时间内定位并还原对应私钥。',
     durationMs: 7000,
   },
 ];
 
+const PAUSED_VISIBLE_PROGRESS = 0.82;
+
 /**
  * Pure-Code SVG Documentary Opener.
- * Responsive across 1920x1080 projectors (fills central viewport cleanly) and
- * compact 1024x576 classroom windows (zero bottom clipping). Supports Esc/Space/Arrows.
+ * - Switching chapters while paused keeps diagram, title, and caption fully visible.
+ * - Reaching 100% on the final chapter switches Play to "重新播放" and restarts from Chapter 1.
+ * - Accessible modal dialog with Tab/Shift+Tab focus trap and focus restoration on Esc/close.
+ * - Responsive across 1920x1080 down to 853x480 with zero overlap or bottom clipping.
  */
 export const DocumentaryIntro: React.FC<DocumentaryIntroProps> = ({ open, onClose, onJumpToAct }) => {
   const [chapIdx, setChapIdx] = useState(0);
   const [progress, setProgress] = useState(0);
   const [playing, setPlaying] = useState(true);
 
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  const playBtnRef = useRef<HTMLButtonElement | null>(null);
+  const prevFocusRef = useRef<HTMLElement | null>(null);
+
+  const isFinished = chapIdx === CHAPTERS.length - 1 && progress >= 1 && !playing;
+
+  const handleClose = useCallback(() => {
+    onClose();
+    const prev = prevFocusRef.current;
+    if (prev && typeof prev.focus === 'function') {
+      requestAnimationFrame(() => prev.focus());
+    }
+  }, [onClose]);
+
+  const goToChapter = useCallback(
+    (targetIdx: number, forcePlay?: boolean) => {
+      const bounded = Math.max(0, Math.min(CHAPTERS.length - 1, targetIdx));
+      setChapIdx(bounded);
+      if (forcePlay === true) {
+        setProgress(0);
+        setPlaying(true);
+      } else if (playing) {
+        setProgress(0);
+      } else {
+        // When paused, render the selected chapter's diagram and caption immediately at full opacity.
+        setProgress(PAUSED_VISIBLE_PROGRESS);
+      }
+    },
+    [playing]
+  );
+
+  const handleTogglePlay = useCallback(() => {
+    if (isFinished) {
+      setChapIdx(0);
+      setProgress(0);
+      setPlaying(true);
+      return;
+    }
+    setPlaying((p) => !p);
+  }, [isFinished]);
+
+  // Reset state, save previous focus, and move focus inside modal on open
   useEffect(() => {
     if (!open) return;
+    prevFocusRef.current = document.activeElement as HTMLElement | null;
     setChapIdx(0);
     setProgress(0);
     setPlaying(true);
+    const id = requestAnimationFrame(() => {
+      playBtnRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(id);
   }, [open]);
 
-  // Keyboard support: Esc to close, Space to toggle play/pause, Left/Right to step chapters
+  // Keyboard handling & strict modal Tab/Shift+Tab focus trap
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      const container = modalRef.current;
+      if (!container) return;
+
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose();
-      } else if (e.key === ' ' || e.code === 'Space') {
+        e.stopPropagation();
+        handleClose();
+        return;
+      }
+
+      if (e.key === 'Tab') {
+        const focusables = Array.from(
+          container.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        ).filter((el) => el.offsetParent !== null);
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+        if (!active || !container.contains(active)) {
+          e.preventDefault();
+          first.focus();
+          return;
+        }
+        if (e.shiftKey && active === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && active === last) {
+          e.preventDefault();
+          first.focus();
+        }
+        return;
+      }
+
+      if (e.key === ' ' || e.code === 'Space') {
         e.preventDefault();
-        setPlaying((p) => !p);
+        e.stopPropagation();
+        handleTogglePlay();
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
-        setChapIdx((c) => Math.min(CHAPTERS.length - 1, c + 1));
-        setProgress(0);
+        e.stopPropagation();
+        goToChapter(chapIdx + 1);
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        setChapIdx((c) => Math.max(0, c - 1));
-        setProgress(0);
+        e.stopPropagation();
+        goToChapter(chapIdx - 1);
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [open, chapIdx, goToChapter, handleTogglePlay, handleClose]);
 
   useEffect(() => {
     if (!open || !playing) return;
@@ -126,10 +216,9 @@ export const DocumentaryIntro: React.FC<DocumentaryIntroProps> = ({ open, onClos
           if (chapIdx < CHAPTERS.length - 1) {
             setChapIdx((c) => c + 1);
             return 0;
-          } else {
-            setPlaying(false);
-            return 1;
           }
+          setPlaying(false);
+          return 1;
         }
         return next;
       });
@@ -142,77 +231,90 @@ export const DocumentaryIntro: React.FC<DocumentaryIntroProps> = ({ open, onClos
   if (!open) return null;
 
   const chap = CHAPTERS[chapIdx];
-  const drawEase = Math.min(1, progress / 0.7);
-  const pulseOn = progress > 0.6;
-  const captionOpacity =
-    progress < 0.1 ? progress / 0.1 : progress > 0.92 && chapIdx < CHAPTERS.length - 1 ? (1 - progress) / 0.08 : 1;
+  const drawEase = !playing ? 1 : Math.min(1, progress / 0.7);
+  const pulseOn = !playing || progress > 0.6;
+  const captionOpacity = !playing
+    ? 1
+    : progress < 0.1
+    ? progress / 0.1
+    : progress > 0.92 && chapIdx < CHAPTERS.length - 1
+    ? (1 - progress) / 0.08
+    : 1;
+
+  const focusRing =
+    'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f4e2b3]';
 
   return (
     <div
+      ref={modalRef}
       id="documentary-intro-modal"
-      className="fixed inset-0 z-50 flex h-[100dvh] w-screen flex-col justify-between overflow-hidden bg-[#05050a] px-5 py-3.5 text-[#e9e5dc] md:px-10 md:py-6"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="intro-chapter-title"
+      className="fixed inset-0 z-50 flex h-[100dvh] w-screen flex-col justify-between overflow-hidden bg-[#05050a] px-4 py-3 text-[#e9e5dc] md:px-10 md:py-6"
       style={{
         backgroundImage:
           'radial-gradient(circle at 50% 48%, rgba(212,176,106,0.07) 0%, rgba(5,5,10,0.98) 70%)',
       }}
     >
-      {/* Top Chrome: Year Stamp + Paper Citation + Esc Exit */}
-      <div className="mx-auto flex w-full max-w-[1440px] shrink-0 items-center justify-between gap-3 border-b border-[#d4b06a]/20 pb-2.5">
-        <div className="flex items-center gap-3">
-          <span className="font-mono-num text-sm font-bold tracking-[0.22em] text-[#e3c37f]">
+      {/* Top Chrome: Year Stamp + Citation + Close */}
+      <div className="mx-auto flex w-full max-w-[1440px] shrink-0 items-center justify-between gap-2 border-b border-[#d4b06a]/20 pb-2">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="font-mono-num shrink-0 text-sm font-bold tracking-[0.2em] text-[#e3c37f]">
             {chap.stamp}
           </span>
-          <span className="h-3.5 w-px bg-[#d4b06a]/35" />
-          <span className="font-latin-serif hidden text-xs tracking-[0.2em] text-[#a58e57] sm:inline">
+          <span className="h-3.5 w-px shrink-0 bg-[#d4b06a]/35" />
+          <span className="font-latin-serif hidden truncate text-xs tracking-[0.18em] text-[#a58e57] sm:inline">
             {chap.latin}
           </span>
         </div>
 
-        <div className="flex items-center gap-4">
+        <div className="flex shrink-0 items-center gap-3">
           <span className="font-latin-serif hidden text-xs italic tracking-wide text-[#a39b8e] lg:inline">
             {chap.citation}
           </span>
           <button
             type="button"
-            onClick={onClose}
-            className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#d4b06a]/40 bg-[#d4b06a]/12 px-3 py-1 text-xs font-medium text-[#f2dda6] transition hover:bg-[#d4b06a]/24"
+            onClick={handleClose}
+            className={`flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#d4b06a]/40 bg-[#d4b06a]/12 px-3 py-1 text-xs font-medium text-[#f2dda6] transition hover:bg-[#d4b06a]/24 ${focusRing}`}
           >
-            <span>进入交互观测台 (Esc)</span>
+            <span>返回主界面 (Esc)</span>
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>
 
-      {/* Central Elastic Stage: Scales smoothly from 1024x576 up to 1920x1080 projector */}
-      <div className="mx-auto flex min-h-0 w-full max-w-[1380px] flex-1 flex-col items-center justify-center gap-3 py-2 md:gap-5">
-        {/* Title Row */}
-        <div className="flex shrink-0 flex-col items-center gap-1.5 text-center">
-          <h2 className="font-doc-serif text-[clamp(22px,3vw,46px)] font-bold tracking-[0.12em] text-[#f4e2b3]">
+      {/* Central Responsive Stage */}
+      <div className="mx-auto flex min-h-0 w-full max-w-[1380px] flex-1 flex-col items-center justify-center gap-2.5 py-2 md:gap-4">
+        <div className="flex shrink-0 flex-col items-center gap-1 text-center">
+          <h2
+            id="intro-chapter-title"
+            className="font-doc-serif text-[clamp(20px,2.8vw,44px)] font-bold tracking-[0.1em] text-[#f4e2b3]"
+          >
             {chap.titleZh}
           </h2>
           <div className="flex items-center gap-3">
             <span
               className="h-px bg-gradient-to-r from-transparent to-[#d4b06a]/80 transition-all duration-300"
-              style={{ width: `${Math.round(40 + drawEase * 88)}px` }}
+              style={{ width: `${Math.round(36 + drawEase * 80)}px` }}
             />
-            <span className="font-latin-serif text-[clamp(10px,1vw,13px)] tracking-[0.25em] text-[#a58e57]">
+            <span className="font-latin-serif text-[clamp(10px,0.95vw,13px)] tracking-[0.22em] text-[#a58e57]">
               {chap.latin}
             </span>
             <span
               className="h-px bg-gradient-to-l from-transparent to-[#d4b06a]/80 transition-all duration-300"
-              style={{ width: `${Math.round(40 + drawEase * 88)}px` }}
+              style={{ width: `${Math.round(36 + drawEase * 80)}px` }}
             />
           </div>
         </div>
 
-        {/* High-Contrast Responsive SVG Stage (fills ~45-52% viewport height on 1080p, shrinks cleanly on 576p) */}
+        {/* Responsive SVG Stage */}
         <div className="relative flex min-h-0 w-full max-w-[1160px] flex-1 items-center justify-center">
           <svg
             viewBox="0 0 880 340"
             preserveAspectRatio="xMidYMid meet"
-            className="h-full max-h-[52vh] w-full overflow-visible"
+            className="h-full max-h-[50vh] w-full overflow-visible"
           >
-            {/* Subtle horizontal axis spine */}
             <line
               x1="28"
               y1="168"
@@ -223,7 +325,6 @@ export const DocumentaryIntro: React.FC<DocumentaryIntroProps> = ({ open, onClos
               strokeDasharray="5 7"
             />
 
-            {/* PROLOGUE: RSA Trapdoor */}
             {chap.id === 'title' && (
               <g>
                 <circle cx="155" cy="96" r="34" fill="none" stroke="#e3c37f" strokeWidth="2.4" strokeDasharray="220" strokeDashoffset={220 * (1 - drawEase)} />
@@ -233,19 +334,18 @@ export const DocumentaryIntro: React.FC<DocumentaryIntroProps> = ({ open, onClos
 
                 <path d="M 192 100 C 310 100, 340 158, 415 164" fill="none" stroke="#7dc4f8" strokeWidth="2.6" strokeDasharray="290" strokeDashoffset={290 * (1 - drawEase)} />
                 <path d="M 192 236 C 310 236, 340 178, 415 172" fill="none" stroke="#7dc4f8" strokeWidth="2.6" strokeDasharray="290" strokeDashoffset={290 * (1 - drawEase)} />
-                <text x="302" y="84" textAnchor="middle" fill="#7dc4f8" fontSize="15" fontFamily="monospace">正向相乘：微秒级</text>
+                <text x="302" y="84" textAnchor="middle" fill="#7dc4f8" fontSize="15" fontFamily="monospace">正向相乘：多项式时间</text>
 
                 <rect x="422" y="124" width="144" height="88" rx="6" fill="rgba(212,176,106,0.05)" stroke="#f4e2b3" strokeWidth="2.6" strokeDasharray="480" strokeDashoffset={480 * (1 - drawEase)} />
                 <text x="494" y="176" textAnchor="middle" fill="#f4e2b3" fontSize="28" fontFamily="Georgia, serif" fontStyle="italic">N = p · q</text>
 
                 <path d="M 574 168 L 722 168" fill="none" stroke={pulseOn ? '#d64536' : '#a58e57'} strokeWidth="2.4" strokeDasharray="8 7" opacity={drawEase} />
-                <text x="648" y="150" textAnchor="middle" fill={pulseOn ? '#e87a6e' : '#a58e57'} fontSize="15" fontFamily="monospace">逆向分解：高壁垒</text>
+                <text x="648" y="150" textAnchor="middle" fill={pulseOn ? '#e87a6e' : '#a58e57'} fontSize="15" fontFamily="monospace">逆向分解：亚指数复杂度</text>
                 <circle cx="764" cy="168" r={pulseOn ? 40 : 32} fill="none" stroke={pulseOn ? '#d64536' : '#7dc4f8'} strokeWidth="2.4" opacity={drawEase} />
                 <text x="764" y="175" textAnchor="middle" fill={pulseOn ? '#f4e2b3' : '#a8dcff'} fontSize="19" fontFamily="monospace">? × ?</text>
               </g>
             )}
 
-            {/* 1975: Pollard rho */}
             {chap.id === 'rho' && (
               <g>
                 <polyline
@@ -258,7 +358,7 @@ export const DocumentaryIntro: React.FC<DocumentaryIntroProps> = ({ open, onClos
                   strokeDashoffset={1020 * (1 - drawEase)}
                 />
                 <text x="196" y="302" textAnchor="middle" fill="#7dc4f8" fontSize="16" fontFamily="monospace">
-                  模 N 视角：看似无序跳跃
+                  模 N 视角：近似无序跳跃
                 </text>
 
                 <line x1="368" y1="168" x2="452" y2="168" stroke="#e3c37f" strokeWidth="2" strokeDasharray="5 5" />
@@ -285,12 +385,11 @@ export const DocumentaryIntro: React.FC<DocumentaryIntroProps> = ({ open, onClos
                   </g>
                 )}
                 <text x="640" y="302" textAnchor="middle" fill="#e3c37f" fontSize="16" fontFamily="monospace">
-                  模 p 视角：形成“ρ”形碰撞闭环
+                  模 p 视角：形成“ρ”形闭环
                 </text>
               </g>
             )}
 
-            {/* 1987: Lenstra ECM */}
             {chap.id === 'ecm' && (
               <g>
                 <path d="M 162 238 C 118 168, 118 128, 162 110 C 206 92, 256 148, 326 78" fill="none" stroke="#e3c37f" strokeWidth="2.8" strokeDasharray="440" strokeDashoffset={440 * (1 - drawEase)} />
@@ -298,7 +397,7 @@ export const DocumentaryIntro: React.FC<DocumentaryIntroProps> = ({ open, onClos
                 <line x1="238" y1="230" x2="238" y2="48" stroke={pulseOn ? '#d64536' : '#7dc4f8'} strokeWidth={pulseOn ? 3.2 : 2.2} strokeDasharray="210" strokeDashoffset={210 * (1 - drawEase)} />
                 <circle cx="238" cy="34" r="19" fill="rgba(214,69,54,0.12)" stroke={pulseOn ? '#d64536' : '#e3c37f'} strokeWidth="2.4" />
                 <text x="238" y="40" textAnchor="middle" fill="#f4e2b3" fontSize="16" fontFamily="serif">𝒪_p</text>
-                <text x="238" y="306" textAnchor="middle" fill="#e3c37f" fontSize="16" fontFamily="monospace">E(Fp)：群阶光滑 → 撞入无穷远</text>
+                <text x="238" y="306" textAnchor="middle" fill="#e3c37f" fontSize="16" fontFamily="monospace">E(Fp)：群阶光滑 → 到达无穷远</text>
 
                 <path d="M 552 238 C 508 168, 508 128, 552 110 C 596 92, 646 148, 716 78" fill="none" stroke="#7dc4f8" strokeWidth="2.6" strokeDasharray="440" strokeDashoffset={440 * (1 - drawEase)} />
                 <path d="M 552 238 C 596 256, 646 200, 716 270" fill="none" stroke="#7dc4f8" strokeWidth="2.6" strokeDasharray="300" strokeDashoffset={300 * (1 - drawEase)} />
@@ -307,14 +406,13 @@ export const DocumentaryIntro: React.FC<DocumentaryIntroProps> = ({ open, onClos
               </g>
             )}
 
-            {/* 1994: Shor QFT */}
             {chap.id === 'shor' && (
               <g>
                 <circle cx="255" cy="164" r="102" fill="none" stroke="rgba(212,176,106,0.42)" strokeWidth="1.8" />
                 {[0, 1, 2, 3, 4, 5].map((j) => {
                   const scattered = (j / 6) * Math.PI * 2;
                   const aligned = -Math.PI / 6;
-                  const t = Math.min(1, progress / 0.7);
+                  const t = drawEase;
                   const ang = scattered * (1 - t) + aligned * t;
                   const x2 = 255 + Math.cos(ang) * 94;
                   const y2 = 164 + Math.sin(ang) * 94;
@@ -323,7 +421,7 @@ export const DocumentaryIntro: React.FC<DocumentaryIntroProps> = ({ open, onClos
                   );
                 })}
                 <text x="255" y="302" textAnchor="middle" fill="#e3c37f" fontSize="16" fontFamily="monospace">
-                  复相量同向相长叠加
+                  复相量同向叠加
                 </text>
 
                 {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((k) => {
@@ -348,7 +446,6 @@ export const DocumentaryIntro: React.FC<DocumentaryIntroProps> = ({ open, onClos
               </g>
             )}
 
-            {/* 2012: Batch GCD */}
             {chap.id === 'attacks' && (
               <g>
                 {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
@@ -387,62 +484,68 @@ export const DocumentaryIntro: React.FC<DocumentaryIntroProps> = ({ open, onClos
             )}
           </svg>
 
-          {/* Subtle Vermilion Chapter Seal */}
           <div
-            className="vermilion-seal font-doc-serif absolute right-2 bottom-2 flex h-10 w-10 items-center justify-center rounded-[4px] text-base font-bold transition-opacity duration-500"
+            className="vermilion-seal font-doc-serif absolute right-2 bottom-2 flex h-9 w-9 items-center justify-center rounded-[4px] text-sm font-bold transition-opacity duration-300"
             style={{ opacity: pulseOn ? 0.92 : 0.25 }}
           >
             {chap.seal}
           </div>
         </div>
 
-        {/* Calm Academic Subtitle (text-balance prevents orphan single character) */}
+        {/* Subtitle Block */}
         <p
-          className="font-doc-serif max-w-4xl shrink-0 px-4 text-center text-[clamp(15px,1.5vw,23px)] leading-relaxed tracking-wide text-[#efeae0] transition-opacity duration-300 [text-wrap:balance]"
+          id="intro-chapter-caption"
+          className="font-doc-serif max-w-4xl shrink-0 px-3 text-center text-[clamp(14px,1.45vw,22px)] leading-relaxed tracking-wide text-[#efeae0] transition-opacity duration-200 [text-wrap:balance]"
           style={{ opacity: captionOpacity }}
         >
           {chap.caption}
         </p>
       </div>
 
-      {/* Bottom Controls & Chapter Progress (always visible even at 1024x576!) */}
-      <div className="mx-auto flex w-full max-w-[1440px] shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[#d4b06a]/20 pt-2.5">
-        <div className="flex items-center gap-1.5">
+      {/* Bottom Controls & Non-Overlapping Chapter Timeline (safe down to 853x480) */}
+      <div className="mx-auto flex w-full max-w-[1440px] shrink-0 items-center justify-between gap-2 border-t border-[#d4b06a]/20 pt-2">
+        <div className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
-            onClick={() => {
-              setChapIdx((c) => Math.max(0, c - 1));
-              setProgress(0);
-            }}
-            className="cursor-pointer rounded-lg border border-[#d4b06a]/30 p-1.5 text-[#e3c37f] hover:bg-[#d4b06a]/12"
+            onClick={() => goToChapter(chapIdx - 1)}
+            disabled={chapIdx === 0}
+            className={`cursor-pointer rounded-lg border border-[#d4b06a]/30 p-1.5 text-[#e3c37f] transition hover:bg-[#d4b06a]/12 disabled:cursor-not-allowed disabled:opacity-40 ${focusRing}`}
             title="上一幕 (←)"
+            aria-label="上一幕"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
           <button
+            ref={playBtnRef}
+            id="intro-play-btn"
             type="button"
-            onClick={() => setPlaying((p) => !p)}
-            className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#d4b06a]/45 bg-[#d4b06a]/15 px-3 py-1.5 text-xs font-semibold text-[#f4e2b3]"
+            onClick={handleTogglePlay}
+            className={`flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#d4b06a]/45 bg-[#d4b06a]/15 px-3 py-1.5 text-xs font-semibold text-[#f4e2b3] transition hover:bg-[#d4b06a]/25 ${focusRing}`}
             title="播放/暂停 (Space)"
           >
-            {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-            <span>{playing ? '暂停' : '播放'}</span>
+            {playing ? (
+              <Pause className="h-3.5 w-3.5" />
+            ) : isFinished ? (
+              <RotateCcw className="h-3.5 w-3.5" />
+            ) : (
+              <Play className="h-3.5 w-3.5" />
+            )}
+            <span>{playing ? '暂停' : isFinished ? '重新播放' : '播放'}</span>
           </button>
           <button
             type="button"
-            onClick={() => {
-              setChapIdx((c) => Math.min(CHAPTERS.length - 1, c + 1));
-              setProgress(0);
-            }}
-            className="cursor-pointer rounded-lg border border-[#d4b06a]/30 p-1.5 text-[#e3c37f] hover:bg-[#d4b06a]/12"
+            onClick={() => goToChapter(chapIdx + 1)}
+            disabled={chapIdx === CHAPTERS.length - 1}
+            className={`cursor-pointer rounded-lg border border-[#d4b06a]/30 p-1.5 text-[#e3c37f] transition hover:bg-[#d4b06a]/12 disabled:cursor-not-allowed disabled:opacity-40 ${focusRing}`}
             title="下一幕 (→)"
+            aria-label="下一幕"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Clean Timeline Bars (non-crowded labels) */}
-        <div className="flex min-w-[260px] flex-1 items-center gap-2.5">
+        {/* 5 Chapter Timeline Bars (min-w-0 prevents overlap with right button at 853x480) */}
+        <div className="flex min-w-0 flex-1 items-center gap-2 px-1">
           {CHAPTERS.map((c, i) => {
             const fillPct = i < chapIdx ? 100 : i === chapIdx ? Math.round(progress * 100) : 0;
             const active = i === chapIdx;
@@ -450,20 +553,18 @@ export const DocumentaryIntro: React.FC<DocumentaryIntroProps> = ({ open, onClos
               <button
                 key={c.id}
                 type="button"
-                onClick={() => {
-                  setChapIdx(i);
-                  setProgress(0);
-                  setPlaying(true);
-                }}
-                className="group flex flex-1 cursor-pointer flex-col gap-1 text-left"
+                onClick={() => goToChapter(i)}
+                className={`group flex min-w-0 flex-1 cursor-pointer flex-col gap-1 rounded px-0.5 py-0.5 text-left ${focusRing}`}
               >
                 <span
-                  className={`font-mono-num truncate text-[11px] transition ${
+                  className={`font-mono-num block w-full truncate text-[11px] transition ${
                     active ? 'font-bold text-[#f4e2b3]' : 'text-[#9d9486] group-hover:text-[#e3c37f]'
                   }`}
                 >
-                  {c.stamp}
-                  <span className="hidden md:inline"> · {c.titleZh.split('：')[0]}</span>
+                  <span className="lg:hidden">{c.shortLabel}</span>
+                  <span className="hidden lg:inline">
+                    {c.stamp} · {c.titleZh.split('：')[0]}
+                  </span>
                 </span>
                 <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#d4b06a]/18">
                   <div
@@ -479,12 +580,12 @@ export const DocumentaryIntro: React.FC<DocumentaryIntroProps> = ({ open, onClos
         <button
           type="button"
           onClick={() => {
-            onClose();
+            handleClose();
             if (onJumpToAct) onJumpToAct(0);
           }}
-          className="cursor-pointer rounded-lg bg-[#e3c37f] px-4 py-1.5 text-xs font-bold text-[#05050a] transition hover:bg-[#f4e2b3]"
+          className={`shrink-0 cursor-pointer whitespace-nowrap rounded-lg bg-[#e3c37f] px-3.5 py-1.5 text-xs font-bold text-[#05050a] transition hover:bg-[#f4e2b3] ${focusRing}`}
         >
-          进入实验台 →
+          进入实验台
         </button>
       </div>
     </div>

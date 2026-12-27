@@ -86,7 +86,7 @@ export const TrialTheater: React.FC<TrialTheaterProps> = ({ result }) => {
         ctx.stroke();
         ctx.fillStyle = '#fda4af';
         ctx.font = 'bold 12px monospace';
-        ctx.fillText(`⚡ 整除零点 d = ${s.divisor}`, Math.max(padL, px - 135), py - 18);
+        ctx.fillText(`整除零点 d = ${s.divisor}`, Math.max(padL, px - 135), py - 18);
       }
     }
 

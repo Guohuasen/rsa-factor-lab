@@ -152,7 +152,7 @@ class ObservatoryHandler(BaseHTTPRequestHandler):
                     fleet_size=int(body.get("fleet_size", 16)),
                     bits=int(body.get("bits", 64)),
                     seed=int(body.get("seed", 42)),
-                    plaintext=str(body.get("plaintext", "SECRET: RSA 共享素数导致批量私钥瞬间崩溃!")),
+                    plaintext=str(body.get("plaintext", "课程汇报定于周五下午三点举行。")),
                     custom_moduli=body.get("custom_moduli"),
                 )
                 self._send_json(res)
@@ -162,7 +162,7 @@ class ObservatoryHandler(BaseHTTPRequestHandler):
                 res = run_wiener_attack(
                     bits=int(body.get("bits", 96)),
                     seed=int(body.get("seed", 42)),
-                    plaintext=str(body.get("plaintext", "WIENER ATTACK: 私钥指数 d 过小被连分数秒破!")),
+                    plaintext=str(body.get("plaintext", "课程汇报定于周五下午三点举行。")),
                     custom_n=body.get("custom_n"),
                     custom_e=body.get("custom_e"),
                 )
@@ -174,7 +174,7 @@ class ObservatoryHandler(BaseHTTPRequestHandler):
                     weakness=str(body.get("weakness", "close")),
                     bits=int(body.get("bits", 80)),
                     seed=int(body.get("seed", 42)),
-                    plaintext=str(body.get("plaintext", "RSA 弱素数攻击：现场还原私钥并解密明文!")),
+                    plaintext=str(body.get("plaintext", "课程汇报定于周五下午三点举行。")),
                 )
                 self._send_json(res)
                 return

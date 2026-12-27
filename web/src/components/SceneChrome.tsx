@@ -83,7 +83,9 @@ export const SceneChrome: React.FC<SceneChromeProps> = ({ citationKey }) => {
       {(showNote || (projector && expanded)) && (
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/70 pt-1.5 text-[11px] leading-relaxed text-slate-300">
           <span>{cite.intuition}</span>
-          <span className="font-latin-serif italic text-[#b5a37a]">“{cite.paper}”</span>
+          <span className="font-latin-serif italic text-[#b5a37a]">
+            {cite.isFormalPaper ? `“${cite.paper}”` : cite.paper}
+          </span>
         </div>
       )}
     </div>
