@@ -255,7 +255,7 @@ export const AttackSandbox: React.FC<AttackSandboxProps> = ({ externalMode }) =>
       ctx.fillText(`Bernstein 乘积树 ↑ 与余数树 ↓（复杂度 O(M log² M)）`, W * 0.5, 22);
       ctx.fillStyle = '#94a3b8';
       ctx.font = '11px system-ui';
-      ctx.fillText(`自底向上合并乘积树 → 自顶向下计算 R_i = P mod N_i² → 叶节点 gcd(R_i/N_i, N_i) 标红泄露素因子`, W * 0.5, H - 14);
+      ctx.fillText(`自底向上合并乘积树 → 自顶向下计算 Rᵢ = P mod Nᵢ² → 叶节点 gcd(Rᵢ/Nᵢ, Nᵢ) 标红泄露素因子`, W * 0.5, H - 14);
       ctx.textAlign = 'left';
     }
   }, [batchRes, submode, selectedNodeId, treePhase, palette]);
@@ -384,9 +384,9 @@ export const AttackSandbox: React.FC<AttackSandboxProps> = ({ externalMode }) =>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap gap-2">
             {[
-              { id: 'batch_gcd' as const, icon: Network, label: 'Batch GCD · 公钥共享素数检测', badge: 'Heninger 2012' },
-              { id: 'wiener' as const, icon: TrendingDown, label: 'Wiener 攻击 · 小私钥连分数恢复', badge: 'd < N^{1/4}/3' },
-              { id: 'weak' as const, icon: ShieldAlert, label: '弱素数参数分解与解密示例', badge: 'Fermat / p−1' },
+              { id: 'batch_gcd' as const, icon: Network, label: 'Batch GCD · 公钥共享素数检测', badge: 'Heninger 2012', badgeTex: null },
+              { id: 'wiener' as const, icon: TrendingDown, label: 'Wiener 攻击 · 小私钥连分数恢复', badge: null, badgeTex: 'd < N^{1/4}/3' },
+              { id: 'weak' as const, icon: ShieldAlert, label: '弱素数参数分解与解密示例', badge: 'Fermat / p−1', badgeTex: null },
             ].map((m) => {
               const Icon = m.icon;
               const active = submode === m.id;
@@ -398,7 +398,7 @@ export const AttackSandbox: React.FC<AttackSandboxProps> = ({ externalMode }) =>
                     setSubmode(m.id);
                     executeActive(m.id, seed);
                   }}
-                  className={`flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                  className={`flex cursor-pointer items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
                     active
                       ? 'bg-rose-500/20 text-rose-100 ring-1 ring-rose-400/60 shadow-[0_0_20px_rgba(244,63,94,0.2)]'
                       : 'bg-slate-900/80 text-slate-400 ring-1 ring-slate-800 hover:text-slate-200'
@@ -406,7 +406,11 @@ export const AttackSandbox: React.FC<AttackSandboxProps> = ({ externalMode }) =>
                 >
                   <Icon className="h-4 w-4" />
                   <span>{m.label}</span>
-                  <span className="font-mono-num text-[10px] opacity-75">{m.badge}</span>
+                  {m.badgeTex ? (
+                    <MathTex tex={m.badgeTex} className="text-[11px] opacity-85" />
+                  ) : (
+                    <span className="font-mono-num text-[10px] opacity-75">{m.badge}</span>
+                  )}
                 </button>
               );
             })}

@@ -522,7 +522,7 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
             <div>
               <div className="flex items-center gap-2">
                 <span
-                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                     canXray
                       ? palette.isDoc
                         ? 'bg-[#d4b06a]/18 text-[#f4e2b3] ring-1 ring-[#d4b06a]/45'
@@ -530,8 +530,18 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
                       : 'bg-slate-800 text-slate-300 ring-1 ring-slate-700'
                   }`}
                 >
-                  <Eye className="h-3 w-3" />
-                  {canXray ? 'CRT 透视 · 3D 环面 S¹_p × S¹_q' : '攻击者盲区 · Z/nZ 态空间'}
+                  <Eye className="h-3 w-3 shrink-0" />
+                  {canXray ? (
+                    <span className="inline-flex items-center gap-1">
+                      <span>CRT 透视 · 3D 环面</span>
+                      <MathTex tex="S^1_p \times S^1_q" />
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1">
+                      <span>模 N 视角 ·</span>
+                      <MathTex tex="\mathbb{Z}/n\mathbb{Z}" />
+                    </span>
+                  )}
                 </span>
                 <span className="rounded-full bg-slate-900/90 px-2 py-0.5 font-mono-num text-[11px] text-slate-400">
                   {result.viz?.variant || 'Brent'}
@@ -563,10 +573,10 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
           <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-t from-slate-950/95 to-transparent px-4 py-2.5 text-[11px]">
             <div className="flex items-center gap-3">
               <span className="flex items-center gap-1.5" style={{ color: palette.pColor }}>
-                <i className="h-2.5 w-2.5 rounded-full" style={{ background: palette.pColor }} /> 龟指针 x (θ_p 环)
+                <i className="h-2.5 w-2.5 rounded-full" style={{ background: palette.pColor }} /> 龟指针 x (<MathTex tex="\theta_p" /> 环)
               </span>
               <span className="flex items-center gap-1.5" style={{ color: palette.qColor }}>
-                <i className="h-2.5 w-2.5 rounded-full" style={{ background: palette.qColor }} /> 兔指针 y (θ_p 环)
+                <i className="h-2.5 w-2.5 rounded-full" style={{ background: palette.qColor }} /> 兔指针 y (<MathTex tex="\theta_p" /> 环)
               </span>
               <span className="flex items-center gap-1.5" style={{ color: palette.alertColor }}>
                 <i className="h-2.5 w-2.5 rounded-full" style={{ background: palette.alertColor }} /> 模 p 经线重合碰撞

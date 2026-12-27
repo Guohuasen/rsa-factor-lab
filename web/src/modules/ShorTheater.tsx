@@ -314,7 +314,7 @@ export const ShorTheater: React.FC<ShorTheaterProps> = ({ externalParams }) => {
     ctx.fillText(`Q=${data.q_size}`, padL + plotW - 36, H - 8);
     ctx.fillStyle = palette.textMain;
     ctx.font = '11px system-ui';
-    ctx.fillText('量子傅里叶变换测量概率谱 P(k) = |α_k|²（点击或拖动下方滑块探测任意频率 k）', padL, 15);
+    ctx.fillText('量子傅里叶变换测量概率谱 P(k) = |αₖ|²（点击或拖动下方滑块探测任意频率 k）', padL, 15);
   }, [data, probeK, palette]);
 
   const handleSpecClick = (e: React.MouseEvent<HTMLCanvasElement>) => {

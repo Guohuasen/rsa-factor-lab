@@ -181,7 +181,7 @@ export const SmoothGroupTheater: React.FC<SmoothGroupTheaterProps> = ({ result, 
                   }`}
                 >
                   {pr}
-                  {ex > 1 ? `^${ex}` : ''} {knocked ? '✓' : ''}
+                  {ex > 1 && <sup>{ex}</sup>} {knocked ? '✓' : ''}
                 </span>
               );
             })}
@@ -198,12 +198,22 @@ export const SmoothGroupTheater: React.FC<SmoothGroupTheaterProps> = ({ result, 
       <div className={`grid grid-cols-1 gap-3 ${canXray ? 'lg:grid-cols-2' : ''}`}>
         <div className="stage-surface flex flex-col overflow-hidden rounded-2xl">
           <div className="flex items-center justify-between border-b border-slate-800/80 px-4 py-2.5 text-xs">
-            <span className="font-bold text-cyan-300">
-              {canXray
-                ? isPlus
-                  ? `Lucas 轨道 mod p (${truncateBigInt(result.crt_p, 12)})`
-                  : `乘法群轨道 (Z/pZ)* · p = ${truncateBigInt(result.crt_p, 12)}`
-                : '攻击者盲区 · 模 N 幂次演化'}
+            <span className="inline-flex items-center gap-1.5 font-bold text-cyan-300">
+              {canXray ? (
+                isPlus ? (
+                  <>
+                    <span>Lucas 轨道 mod p ({truncateBigInt(result.crt_p, 12)})</span>
+                  </>
+                ) : (
+                  <>
+                    <span>乘法群轨道</span>
+                    <MathTex tex="(\mathbb{Z}/p\mathbb{Z})^*" />
+                    <span>· p = {truncateBigInt(result.crt_p, 12)}</span>
+                  </>
+                )
+              ) : (
+                '模 N 视角 · 幂次演化'
+              )}
             </span>
             <MathTex
               tex={isPlus ? `V_k(P,1) \\bmod p` : `a^{\\mathrm{lcm}(1..p_i)} \\bmod p`}
@@ -218,10 +228,16 @@ export const SmoothGroupTheater: React.FC<SmoothGroupTheaterProps> = ({ result, 
         {canXray && (
           <div className="stage-surface flex flex-col overflow-hidden rounded-2xl">
             <div className="flex items-center justify-between border-b border-slate-800/80 px-4 py-2.5 text-xs">
-              <span className="font-bold text-amber-300">
-                {isPlus
-                  ? `对照轨道 mod q (${truncateBigInt(result.crt_q, 12)})`
-                  : `对照乘法群 (Z/qZ)* · q = ${truncateBigInt(result.crt_q, 12)}`}
+              <span className="inline-flex items-center gap-1.5 font-bold text-amber-300">
+                {isPlus ? (
+                  <span>对照轨道 mod q ({truncateBigInt(result.crt_q, 12)})</span>
+                ) : (
+                  <>
+                    <span>对照乘法群</span>
+                    <MathTex tex="(\mathbb{Z}/q\mathbb{Z})^*" />
+                    <span>· q = {truncateBigInt(result.crt_q, 12)}</span>
+                  </>
+                )}
               </span>
               <span className="font-mono-num text-[11px] text-amber-200/80">
                 未坍缩半径 = {Math.round((current?.crt?.radius_q ?? 1) * 100)}%
@@ -244,7 +260,7 @@ export const SmoothGroupTheater: React.FC<SmoothGroupTheaterProps> = ({ result, 
         onSpeedChange={setSpeedMs}
         label={
           current
-            ? `素数幂 p^e = ${current.power}（基素数 ${current.prime}）· gcd = ${truncateBigInt(current.g, 12)}`
+            ? `素数幂 ${current.prime} → ${current.power} · gcd = ${truncateBigInt(current.g, 12)}`
             : undefined
         }
       />

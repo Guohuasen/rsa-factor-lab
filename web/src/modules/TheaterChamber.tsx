@@ -227,8 +227,20 @@ export const TheaterChamber: React.FC<TheaterChamberProps> = ({ algorithms, exte
                 }`}
               >
                 <span>{a.name}</span>
-                <span className={`font-mono-num hidden text-[10px] 2xl:inline ${active ? (palette.isDoc ? 'text-[#e3c37f]' : 'text-cyan-300') : 'text-slate-500'}`}>
-                  {a.complexity}
+                <span className={`hidden text-[10px] 2xl:inline ${active ? (palette.isDoc ? 'text-[#e3c37f]' : 'text-cyan-300') : 'text-slate-500'}`}>
+                  <MathTex
+                    tex={
+                      ({
+                        rho: 'O(N^{1/4})',
+                        ecm: 'L_p[1/2, \\sqrt{2}]',
+                        qs: 'L_N[1/2, 1]',
+                        fermat: 'O(|p-q|^2/\\sqrt{N})',
+                        pminus1: 'O(B_1 \\log N)',
+                        pplus1: 'O(B_1 \\log N)',
+                        trial: 'O(\\sqrt{N})',
+                      } as Record<string, string>)[a.id] || a.complexity
+                    }
+                  />
                 </span>
               </button>
             );

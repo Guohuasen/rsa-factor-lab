@@ -104,9 +104,16 @@ export const EcmTheater: React.FC<EcmTheaterProps> = ({ result, xrayMode }) => {
     ctx.stroke();
 
     ctx.fillStyle = hitInfHere ? '#fda4af' : '#cbd5e1';
-    ctx.font = 'bold 12px monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(mode === 'p' ? '𝒪_p' : mode === 'q' ? '𝒪_q' : '∞', infX, infY + 4);
+    if (mode === 'p' || mode === 'q') {
+      ctx.font = 'bold 13px serif';
+      ctx.fillText('𝒪', infX - 3, infY + 4);
+      ctx.font = 'bold 9px monospace';
+      ctx.fillText(mode, infX + 6, infY + 7);
+    } else {
+      ctx.font = 'bold 13px monospace';
+      ctx.fillText('∞', infX, infY + 4);
+    }
     ctx.textAlign = 'left';
 
     // Draw finite-field elliptic curve lattice point cloud
@@ -208,7 +215,7 @@ export const EcmTheater: React.FC<EcmTheaterProps> = ({ result, xrayMode }) => {
         ctx.fillStyle = pInf ? '#fda4af' : '#fde68a';
         ctx.font = 'bold 11px system-ui';
         ctx.fillText(
-          pInf ? '到达无穷远点 𝒪_p：分母 ≡ 0 (mod p)' : '仍处于有限点（分母 ≢ 0 mod p），满足因子分离条件',
+          pInf ? '到达无穷远点 𝒪(p)：分母 ≡ 0 (mod p)' : '仍处于有限点（分母 ≢ 0 mod p），满足因子分离条件',
           padL + 8,
           padT + 18
         );
@@ -216,7 +223,7 @@ export const EcmTheater: React.FC<EcmTheaterProps> = ({ result, xrayMode }) => {
         ctx.fillStyle = qInf ? '#fda4af' : '#fde68a';
         ctx.font = 'bold 11px system-ui';
         ctx.fillText(
-          qInf ? '到达无穷远点 𝒪_q：分母 ≡ 0 (mod q)' : '仍处于有限点（分母 ≢ 0 mod q），满足因子分离条件',
+          qInf ? '到达无穷远点 𝒪(q)：分母 ≡ 0 (mod q)' : '仍处于有限点（分母 ≢ 0 mod q），满足因子分离条件',
           padL + 8,
           padT + 18
         );
@@ -288,8 +295,20 @@ export const EcmTheater: React.FC<EcmTheaterProps> = ({ result, xrayMode }) => {
           <div className="flex items-center justify-between border-b border-slate-800/80 px-4 py-2.5">
             <div>
               <div className="flex items-center gap-2">
-                <span className={`text-xs font-bold ${canXray ? 'text-cyan-300' : 'text-slate-200'}`}>
-                  {canXray ? `隐藏曲线 E(F_p) · p = ${truncateBigInt(result.crt_p, 12)}` : '攻击者盲区 · E(Z/nZ) 仿射点跳变'}
+                <span className={`inline-flex items-center gap-1.5 text-xs font-bold ${canXray ? 'text-cyan-300' : 'text-slate-200'}`}>
+                  {canXray ? (
+                    <>
+                      <span>隐藏曲线</span>
+                      <MathTex tex="E(\mathbb{F}_p)" />
+                      <span>· p = {truncateBigInt(result.crt_p, 12)}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>模 N 视角 ·</span>
+                      <MathTex tex="E(\mathbb{Z}/n\mathbb{Z})" />
+                      <span>仿射点跳变</span>
+                    </>
+                  )}
                 </span>
                 {canXray && crtCurve && (
                   crtCurve.order_p_smooth_b1 ? (
@@ -328,8 +347,10 @@ export const EcmTheater: React.FC<EcmTheaterProps> = ({ result, xrayMode }) => {
             <div className="flex items-center justify-between border-b border-slate-800/80 px-4 py-2.5">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-amber-300">
-                    同步曲线 E(F_q) · q = {truncateBigInt(result.crt_q, 12)}
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300">
+                    <span>同步曲线</span>
+                    <MathTex tex="E(\mathbb{F}_q)" />
+                    <span>· q = {truncateBigInt(result.crt_q, 12)}</span>
                   </span>
                   {crtCurve && (
                     crtCurve.order_q_smooth_b1 ? (

@@ -525,7 +525,22 @@ export const ArenaChamber: React.FC<ArenaChamberProps> = ({ algorithms, external
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <span className="font-bold text-slate-100">{r.name}</span>
-                      <span className="font-mono-num text-[10px] text-slate-500">{r.complexity}</span>
+                      {r.complexity && (
+                        <MathTex
+                          tex={
+                            ({
+                              rho: 'O(N^{1/4})',
+                              ecm: 'L_p[1/2, \\sqrt{2}]',
+                              qs: 'L_N[1/2, 1]',
+                              fermat: 'O(|p-q|^2/\\sqrt{N})',
+                              pminus1: 'O(B_1 \\log N)',
+                              pplus1: 'O(B_1 \\log N)',
+                              trial: 'O(\\sqrt{N})',
+                            } as Record<string, string>)[r.algorithm] || r.complexity
+                          }
+                          className="text-[11px] text-slate-400"
+                        />
+                      )}
                     </div>
                     <div className="flex items-center gap-2 font-mono-num text-[11px]">
                       <span className="text-slate-400">{r.ops.toLocaleString()} ops</span>
