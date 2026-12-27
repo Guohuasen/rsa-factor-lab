@@ -227,71 +227,96 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
       }
     });
 
-    if (xPts.length >= 2) {
+    // Helper to create a clean latitude ring at constant p-meridian angle phi on the torus surface
+    const makeMeridianRing = (phiNorm: number, colorHex: number, opacity: number, radiusOffset = 0.015) => {
+      const phi = phiNorm * Math.PI * 2;
+      const ringPts: THREE.Vector3[] = [];
+      for (let k = 0; k <= 96; k++) {
+        const theta = (k / 96) * Math.PI * 2;
+        const R = 2.35;
+        const r = 0.88 + radiusOffset;
+        ringPts.push(
+          new THREE.Vector3(
+            (R + r * Math.cos(phi)) * Math.cos(theta),
+            r * Math.sin(phi),
+            (R + r * Math.cos(phi)) * Math.sin(theta)
+          )
+        );
+      }
+      return new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(ringPts),
+        new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity })
+      );
+    };
+
+    if (canXray) {
+      // Clean surface dots only (no tangled interior chords cutting across the donut hole!)
+      const xDotGeom = new THREE.BufferGeometry().setFromPoints(xPts);
+      st.dynamicGroup.add(
+        new THREE.Points(
+          xDotGeom,
+          new THREE.PointsMaterial({ color: palette.pHex, size: 0.095, transparent: true, opacity: 0.82 })
+        )
+      );
+      const yDotGeom = new THREE.BufferGeometry().setFromPoints(yPts);
+      st.dynamicGroup.add(
+        new THREE.Points(
+          yDotGeom,
+          new THREE.PointsMaterial({ color: palette.qHex, size: 0.075, transparent: true, opacity: 0.6 })
+        )
+      );
+    } else if (xPts.length >= 2) {
+      // Attacker Blind Mode: keep full interior chaotic lines to contrast with CRT order!
       const xGeom = new THREE.BufferGeometry().setFromPoints(xPts);
-      const xLine = new THREE.Line(xGeom, new THREE.LineBasicMaterial({ color: palette.pHex, transparent: true, opacity: 0.9 }));
-      st.dynamicGroup.add(xLine);
-
+      st.dynamicGroup.add(
+        new THREE.Line(xGeom, new THREE.LineBasicMaterial({ color: palette.pHex, transparent: true, opacity: 0.72 }))
+      );
       const yGeom = new THREE.BufferGeometry().setFromPoints(yPts);
-      const yLine = new THREE.Line(yGeom, new THREE.LineBasicMaterial({ color: palette.qHex, transparent: true, opacity: 0.72 }));
-      st.dynamicGroup.add(yLine);
+      st.dynamicGroup.add(
+        new THREE.Line(yGeom, new THREE.LineBasicMaterial({ color: palette.qHex, transparent: true, opacity: 0.55 }))
+      );
     }
-
-    // Trail particles
-    const xDotGeom = new THREE.BufferGeometry().setFromPoints(xPts);
-    st.dynamicGroup.add(new THREE.Points(xDotGeom, new THREE.PointsMaterial({ color: palette.pHex, size: 0.09, transparent: true, opacity: 0.85 })));
 
     const lastX = xPts[xPts.length - 1];
     const lastY = yPts[yPts.length - 1];
     if (lastX && lastY) {
+      const curStep = steps[upto];
+      const hitFactor = curStep && curStep.g !== '1' && curStep.g !== result.n;
+      const collidedP = Boolean(canXray && curStep?.crt?.collided_p);
+
+      // Two clean surface meridian rings showing Tortoise θ_p and Hare θ_p aligning on the torus!
+      if (canXray && curStep?.crt) {
+        if (hitFactor || collidedP) {
+          st.dynamicGroup.add(makeMeridianRing(curStep.crt.tx_p, palette.alertHex, 0.98, 0.025));
+        } else {
+          st.dynamicGroup.add(makeMeridianRing(curStep.crt.tx_p, palette.pHex, 0.78, 0.015));
+          st.dynamicGroup.add(makeMeridianRing(curStep.crt.ty_p, palette.qHex, 0.65, 0.015));
+        }
+      }
+
       const tortoiseMesh = new THREE.Mesh(
-        new THREE.SphereGeometry(0.13, 20, 20),
-        new THREE.MeshStandardMaterial({ color: palette.pHex, emissive: palette.pHex, emissiveIntensity: 1.1 })
+        new THREE.SphereGeometry(0.14, 20, 20),
+        new THREE.MeshStandardMaterial({ color: palette.pHex, emissive: palette.pHex, emissiveIntensity: 0.7 })
       );
       tortoiseMesh.position.copy(lastX);
       st.dynamicGroup.add(tortoiseMesh);
 
       const hareMesh = new THREE.Mesh(
-        new THREE.SphereGeometry(0.13, 20, 20),
-        new THREE.MeshStandardMaterial({ color: palette.qHex, emissive: palette.qHex, emissiveIntensity: 1.1 })
+        new THREE.SphereGeometry(0.14, 20, 20),
+        new THREE.MeshStandardMaterial({ color: palette.qHex, emissive: palette.qHex, emissiveIntensity: 0.7 })
       );
       hareMesh.position.copy(lastY);
       st.dynamicGroup.add(hareMesh);
 
-      // Connecting chord between Tortoise x and Hare y
-      const curStep = steps[upto];
-      const hitFactor = curStep && curStep.g !== '1' && curStep.g !== result.n;
-      const collidedP = Boolean(canXray && curStep?.crt?.collided_p);
-
-      const chordGeom = new THREE.BufferGeometry().setFromPoints([lastX, lastY]);
-      const chordMat = new THREE.LineBasicMaterial({
-        color: hitFactor || collidedP ? palette.alertHex : 0x64748b,
-        transparent: true,
-        opacity: hitFactor || collidedP ? 1.0 : 0.35,
-      });
-      st.dynamicGroup.add(new THREE.Line(chordGeom, chordMat));
-
-      // On p-meridian collision in CRT Torus mode: light up the exact p-meridian latitude circle!
-      if (canXray && (hitFactor || collidedP) && curStep?.crt) {
-        const phiHit = curStep.crt.tx_p * Math.PI * 2;
-        const ringPts: THREE.Vector3[] = [];
-        for (let k = 0; k <= 96; k++) {
-          const theta = (k / 96) * Math.PI * 2;
-          const R = 2.35;
-          const r = 0.90;
-          ringPts.push(new THREE.Vector3((R + r * Math.cos(phiHit)) * Math.cos(theta), r * Math.sin(phiHit), (R + r * Math.cos(phiHit)) * Math.sin(theta)));
-        }
-        const ringGeom = new THREE.BufferGeometry().setFromPoints(ringPts);
-        st.dynamicGroup.add(new THREE.Line(ringGeom, new THREE.LineBasicMaterial({ color: palette.alertHex, transparent: true, opacity: 0.95 })));
-
-        // Glowing crimson singularity beacon at midpoint
-        const mid = lastX.clone().add(lastY).multiplyScalar(0.5);
-        const pulse = new THREE.Mesh(
-          new THREE.SphereGeometry(0.22, 24, 24),
-          new THREE.MeshBasicMaterial({ color: palette.alertHex, transparent: true, opacity: 0.45 })
-        );
-        pulse.position.copy(mid);
-        st.dynamicGroup.add(pulse);
+      // Draw connecting chord only at collision (or faint reference in blind mode)
+      if (hitFactor || collidedP || !canXray) {
+        const chordGeom = new THREE.BufferGeometry().setFromPoints([lastX, lastY]);
+        const chordMat = new THREE.LineBasicMaterial({
+          color: hitFactor || collidedP ? palette.alertHex : 0x64748b,
+          transparent: true,
+          opacity: hitFactor || collidedP ? 0.95 : 0.3,
+        });
+        st.dynamicGroup.add(new THREE.Line(chordGeom, chordMat));
       }
     }
   }, [idx, steps, canXray, result.n, palette]);
@@ -496,9 +521,17 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
           <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-between bg-gradient-to-b from-slate-950/90 to-transparent px-4 py-3">
             <div>
               <div className="flex items-center gap-2">
-                <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${canXray ? 'bg-cyan-500/20 text-cyan-200 ring-1 ring-cyan-400/40' : 'bg-slate-800 text-slate-300 ring-1 ring-slate-700'}`}>
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                    canXray
+                      ? palette.isDoc
+                        ? 'bg-[#d4b06a]/18 text-[#f4e2b3] ring-1 ring-[#d4b06a]/45'
+                        : 'bg-cyan-500/20 text-cyan-200 ring-1 ring-cyan-400/40'
+                      : 'bg-slate-800 text-slate-300 ring-1 ring-slate-700'
+                  }`}
+                >
                   <Eye className="h-3 w-3" />
-                  {canXray ? 'CRT 透视 · 3D 环面 S¹_p × S¹_q' : '攻击者盲区 · Z/nZ 混沌态空间'}
+                  {canXray ? 'CRT 透视 · 3D 环面 S¹_p × S¹_q' : '攻击者盲区 · Z/nZ 态空间'}
                 </span>
                 <span className="rounded-full bg-slate-900/90 px-2 py-0.5 font-mono-num text-[11px] text-slate-400">
                   {result.viz?.variant || 'Brent'}
@@ -529,9 +562,15 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
           {/* Bottom live legend strip */}
           <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-t from-slate-950/95 to-transparent px-4 py-2.5 text-[11px]">
             <div className="flex items-center gap-3">
-              <span className="flex items-center gap-1.5 text-cyan-300"><i className="h-2.5 w-2.5 rounded-full bg-cyan-400" /> 龟指针 x</span>
-              <span className="flex items-center gap-1.5 text-amber-300"><i className="h-2.5 w-2.5 rounded-full bg-amber-400" /> 兔指针 y</span>
-              <span className="flex items-center gap-1.5 text-rose-300"><i className="h-2.5 w-2.5 rounded-full bg-rose-500" /> 模 p 同经线碰撞激光</span>
+              <span className="flex items-center gap-1.5" style={{ color: palette.pColor }}>
+                <i className="h-2.5 w-2.5 rounded-full" style={{ background: palette.pColor }} /> 龟指针 x (θ_p 环)
+              </span>
+              <span className="flex items-center gap-1.5" style={{ color: palette.qColor }}>
+                <i className="h-2.5 w-2.5 rounded-full" style={{ background: palette.qColor }} /> 兔指针 y (θ_p 环)
+              </span>
+              <span className="flex items-center gap-1.5" style={{ color: palette.alertColor }}>
+                <i className="h-2.5 w-2.5 rounded-full" style={{ background: palette.alertColor }} /> 模 p 经线重合碰撞
+              </span>
             </div>
             {activeMeta && (
               <MathTex

@@ -15,6 +15,7 @@ import type { AlgoId, AlgoMeta, LandscapeResponse, SampleResult } from '../lib/t
 import { fetchLandscape, generateSample, openArenaStream, truncateBigInt } from '../lib/api';
 import { MathTex } from '../components/MathTex';
 import { SceneChrome } from '../components/SceneChrome';
+import { useTheme } from '../lib/theme';
 
 interface ArenaChamberProps {
   algorithms: AlgoMeta[];
@@ -41,6 +42,7 @@ const ALGO_COLORS: Record<string, number> = {
 };
 
 export const ArenaChamber: React.FC<ArenaChamberProps> = ({ algorithms, externalSample }) => {
+  const { palette } = useTheme();
   const [nInput, setNInput] = useState('');
   const [profile, setProfile] = useState('close');
   const [bits, setBits] = useState(48);
@@ -364,10 +366,46 @@ export const ArenaChamber: React.FC<ArenaChamberProps> = ({ algorithms, external
 
       const orb = new THREE.Mesh(
         new THREE.SphereGeometry(0.11, 16, 16),
-        new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xeab308, emissiveIntensity: 1.5 })
+        new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xeab308, emissiveIntensity: 1.0 })
       );
       orb.position.set(x, y + 0.25, z);
       st.meshGroup.add(orb);
+    });
+
+    // Crisp always-facing 3D Axis Labels anchored to the terrain floor edges!
+    const makeAxisSprite = (label: string, color: string) => {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 64;
+      const g = c.getContext('2d')!;
+      g.fillStyle = 'rgba(6, 8, 16, 0.78)';
+      g.fillRect(6, 10, 244, 44);
+      g.strokeStyle = color;
+      g.lineWidth = 2;
+      g.strokeRect(6, 10, 244, 44);
+      g.fillStyle = color;
+      g.font = 'bold 24px monospace';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(label, 128, 33);
+      const tex = new THREE.CanvasTexture(c);
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
+      sp.scale.set(1.55, 0.38, 1);
+      return sp;
+    };
+
+    const labels: Array<[string, string, number, number, number]> = [
+      ['32 bit', '#e3c37f', -width * 0.5, -1.25, depth * 0.5 + 0.55],
+      ['256 bit', '#e3c37f', 0, -1.25, depth * 0.5 + 0.55],
+      ['2048 bit', '#e3c37f', width * 0.5, -1.25, depth * 0.5 + 0.55],
+      ['平衡强密钥', '#73bdf2', width * 0.5 + 0.85, -1.25, -depth * 0.5],
+      ['结构弱缺陷', '#e87a6e', width * 0.5 + 0.85, -1.25, depth * 0.5],
+      ['log₂(ops)', '#e2e8f0', -width * 0.5 - 0.55, 1.9, -depth * 0.5],
+    ];
+    labels.forEach(([txt, col, lx, ly, lz]) => {
+      const sp = makeAxisSprite(txt, col);
+      sp.position.set(lx, ly, lz);
+      st.meshGroup.add(sp);
     });
   }, [landscape, showShorPlane]);
 
@@ -449,7 +487,9 @@ export const ArenaChamber: React.FC<ArenaChamberProps> = ({ algorithms, external
               type="button"
               onClick={() => startRace(nInput)}
               disabled={racing || !nInput}
-              className="flex items-center gap-1 rounded-xl bg-cyan-500 px-3 py-1.5 font-bold text-slate-950 hover:brightness-110 disabled:opacity-50"
+              className={`flex cursor-pointer items-center gap-1 rounded-xl px-3 py-1.5 font-bold hover:brightness-110 disabled:opacity-50 ${
+                palette.isDoc ? 'bg-[#e3c37f] text-[#05050a]' : 'bg-cyan-500 text-slate-950'
+              }`}
             >
               <Play className="h-3 w-3 fill-current" /> {racing ? '竞速中…' : '开跑'}
             </button>

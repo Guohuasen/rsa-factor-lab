@@ -1359,13 +1359,17 @@ def execute_factorization(
         p_val, q_val = sorted((factor, cofactor))
         factors = [str(p_val), str(q_val)]
         verified = (p_val * q_val == n) and p_val > 1 and q_val > 1
-        crt_p, crt_q = p_val, q_val
+        # Place the factor that actually triggered the collision/collapse on the primary CRT axis (crt_p)
+        if algorithm in ("pminus1", "pplus1", "ecm", "rho"):
+            crt_p, crt_q = factor, cofactor
+        else:
+            crt_p, crt_q = p_val, q_val
         crt_source = "discovered"
     elif known_p and known_q:
         try:
             kp, kq = int(known_p), int(known_q)
             if kp > 1 and kq > 1 and kp * kq == n:
-                crt_p, crt_q = sorted((kp, kq))
+                crt_p, crt_q = kp, kq
                 crt_source = "teaching_sample"
         except ValueError:
             pass

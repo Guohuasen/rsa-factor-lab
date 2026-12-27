@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { Pause, Play, RotateCcw, SkipBack, SkipForward } from 'lucide-react';
+import { useTheme } from '../lib/theme';
 
 interface TimelineBarProps {
   total: number;
@@ -22,6 +23,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
   onSpeedChange,
   label,
 }) => {
+  const { palette } = useTheme();
   const maxIdx = Math.max(0, total - 1);
 
   useEffect(() => {
@@ -38,8 +40,18 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
     }
   }, [playing, index, maxIdx, total, onPlayingChange]);
 
+  const activePill = palette.isDoc
+    ? 'bg-[#d4b06a]/22 text-[#f4e2b3] ring-1 ring-[#d4b06a]/50 hover:bg-[#d4b06a]/32'
+    : 'bg-cyan-500/20 text-cyan-200 ring-1 ring-cyan-400/40 hover:bg-cyan-500/30';
+
+  const speedActive = palette.isDoc ? 'bg-[#d4b06a]/25 text-[#f4e2b3]' : 'bg-cyan-500/25 text-cyan-200';
+
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-800/80 bg-slate-950/80 px-3.5 py-2.5">
+    <div
+      className={`flex flex-wrap items-center gap-3 rounded-xl border px-3.5 py-2 ${
+        palette.isDoc ? 'border-[#d4b06a]/22 bg-[#090910]/92' : 'border-slate-800/80 bg-slate-950/85'
+      }`}
+    >
       <div className="flex items-center gap-1.5">
         <button
           type="button"
@@ -47,7 +59,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
             onPlayingChange(false);
             onIndexChange(0);
           }}
-          className="rounded-lg border border-slate-700/70 bg-slate-900/90 p-1.5 text-slate-300 transition hover:border-cyan-500/50 hover:text-cyan-300"
+          className="cursor-pointer rounded-lg border border-slate-700/70 bg-slate-900/90 p-1.5 text-slate-300 transition hover:border-[#d4b06a]/60 hover:text-[#f4e2b3]"
           title="回到起点"
         >
           <RotateCcw className="h-3.5 w-3.5" />
@@ -58,7 +70,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
             onPlayingChange(false);
             onIndexChange(Math.max(0, index - 1));
           }}
-          className="rounded-lg border border-slate-700/70 bg-slate-900/90 p-1.5 text-slate-300 transition hover:border-cyan-500/50 hover:text-cyan-300"
+          className="cursor-pointer rounded-lg border border-slate-700/70 bg-slate-900/90 p-1.5 text-slate-300 transition hover:border-[#d4b06a]/60 hover:text-[#f4e2b3]"
           title="上一步"
         >
           <SkipBack className="h-3.5 w-3.5" />
@@ -69,7 +81,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
             if (!playing && index >= maxIdx) onIndexChange(0);
             onPlayingChange(!playing);
           }}
-          className="flex items-center gap-1.5 rounded-lg bg-cyan-500/20 px-3 py-1.5 text-xs font-semibold text-cyan-200 ring-1 ring-cyan-400/40 transition hover:bg-cyan-500/30"
+          className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${activePill}`}
         >
           {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
           <span>{playing ? '暂停' : '演化'}</span>
@@ -80,7 +92,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
             onPlayingChange(false);
             onIndexChange(Math.min(maxIdx, index + 1));
           }}
-          className="rounded-lg border border-slate-700/70 bg-slate-900/90 p-1.5 text-slate-300 transition hover:border-cyan-500/50 hover:text-cyan-300"
+          className="cursor-pointer rounded-lg border border-slate-700/70 bg-slate-900/90 p-1.5 text-slate-300 transition hover:border-[#d4b06a]/60 hover:text-[#f4e2b3]"
           title="下一步"
         >
           <SkipForward className="h-3.5 w-3.5" />
@@ -99,7 +111,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
           }}
           className="h-1.5 w-full cursor-pointer"
         />
-        <span className="font-mono-num whitespace-nowrap text-xs text-slate-300">
+        <span className="font-mono-num whitespace-nowrap text-xs text-slate-200">
           {total > 0 ? `${Math.min(index + 1, total)} / ${total}` : '0 / 0'}
         </span>
       </div>
@@ -115,10 +127,8 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
               key={opt.label}
               type="button"
               onClick={() => onSpeedChange(opt.ms)}
-              className={`rounded-md px-2 py-0.5 font-mono-num transition ${
-                speedMs === opt.ms
-                  ? 'bg-cyan-500/25 text-cyan-200'
-                  : 'text-slate-400 hover:text-slate-200'
+              className={`font-mono-num cursor-pointer rounded-md px-2 py-0.5 transition ${
+                speedMs === opt.ms ? speedActive : 'text-slate-400 hover:text-slate-200'
               }`}
             >
               {opt.label}
@@ -127,7 +137,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
         </div>
       )}
 
-      {label && <span className="text-xs text-slate-400">{label}</span>}
+      {label && <span className="text-xs text-slate-300">{label}</span>}
     </div>
   );
 };

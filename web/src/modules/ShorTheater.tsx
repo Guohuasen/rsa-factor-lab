@@ -131,7 +131,7 @@ export const ShorTheater: React.FC<ShorTheaterProps> = ({ externalParams }) => {
     ctx.fillText(`模幂周期函数 f(x) = ${data.a}^x mod ${data.n}（真实周期 r = ${data.period_r}，紫柱为坍缩叠加态 |x₀ + j·r⟩）`, padL, 15);
   }, [data]);
 
-  // 2. Draw Interactive Complex Phasor Interference Wheel at Selected Frequency k!
+  // 2. Draw Geometric Tip-to-Tail Complex Phasor Walk at Selected Frequency k
   useEffect(() => {
     const canvas = phasorCanvasRef.current;
     if (!canvas || !data?.collapsed_xs?.length || !data.q_size) return;
@@ -151,78 +151,109 @@ export const ShorTheater: React.FC<ShorTheaterProps> = ({ externalParams }) => {
     const cy = H * 0.54;
     const R = Math.min(W, H) * 0.36;
 
-    // Unit circle & axes
+    // Reference unit circle & axes
     ctx.beginPath();
     ctx.arc(cx, cy, R, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
-    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = palette.gridColor;
+    ctx.lineWidth = 1.4;
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
     ctx.beginPath();
-    ctx.moveTo(cx - R - 10, cy); ctx.lineTo(cx + R + 10, cy);
-    ctx.moveTo(cx, cy - R - 10); ctx.lineTo(cx, cy + R + 10);
+    ctx.moveTo(cx - R - 12, cy); ctx.lineTo(cx + R + 12, cy);
+    ctx.moveTo(cx, cy - R - 12); ctx.lineTo(cx, cy + R + 12);
     ctx.stroke();
 
     const xs = data.collapsed_xs;
     const Q = data.q_size;
+    const stepLen = R / Math.max(1, xs.length);
+
+    // Draw tip-to-tail complex walk: (1/M) * sum exp(2*pi*i * x * k / Q)
+    // At destructive k, the path curls cleanly around the origin returning to (cx, cy);
+    // at constructive k, every arrow stacks end-to-end straight out to the unit circle rim!
+    let curX = cx;
+    let curY = cy;
+    ctx.beginPath();
+    ctx.moveTo(curX, curY);
+    const walkPts: Array<{ x: number; y: number }> = [{ x: curX, y: curY }];
+
+    // Also draw faint radial spokes for the first 16 phasors when destructive so symmetry is visible
     let sumRe = 0;
     let sumIm = 0;
-
-    // Draw each individual unit phasor exp(2*pi*i * x * k / Q)
-    const sampleXs = xs.slice(0, 32);
-    sampleXs.forEach((x) => {
+    xs.forEach((x) => {
       const ang = (2 * Math.PI * x * probeK) / Q;
       const re = Math.cos(ang);
       const im = Math.sin(ang);
-      ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      ctx.lineTo(cx + re * R * 0.88, cy - im * R * 0.88);
-      ctx.strokeStyle = 'rgba(167, 139, 250, 0.42)';
-      ctx.lineWidth = 1.3;
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.arc(cx + re * R * 0.88, cy - im * R * 0.88, 2.8, 0, Math.PI * 2);
-      ctx.fillStyle = '#c084fc';
-      ctx.fill();
+      sumRe += re;
+      sumIm += im;
+      curX += re * stepLen;
+      curY -= im * stepLen;
+      walkPts.push({ x: curX, y: curY });
     });
 
-    xs.forEach((x) => {
-      const ang = (2 * Math.PI * x * probeK) / Q;
-      sumRe += Math.cos(ang);
-      sumIm += Math.sin(ang);
-    });
     const avgRe = sumRe / xs.length;
     const avgIm = sumIm / xs.length;
     const mag = Math.hypot(avgRe, avgIm);
-
-    // Draw resultant constructive/destructive interference vector!
     const isConstructive = mag > 0.45;
-    ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.lineTo(cx + avgRe * R, cy - avgIm * R);
-    ctx.strokeStyle = isConstructive ? '#22d3ee' : '#f43f5e';
-    ctx.lineWidth = isConstructive ? 3.5 : 2.2;
-    ctx.stroke();
 
+    if (!isConstructive) {
+      // Show subtle radial unit vectors when destructive to illustrate balanced phase cancellation
+      xs.slice(0, 24).forEach((x) => {
+        const ang = (2 * Math.PI * x * probeK) / Q;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + Math.cos(ang) * R * 0.78, cy - Math.sin(ang) * R * 0.78);
+        ctx.strokeStyle = palette.isDoc ? 'rgba(115, 189, 242, 0.25)' : 'rgba(167, 139, 250, 0.28)';
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+      });
+    }
+
+    // Draw the tip-to-tail cumulative vector segments with joint ticks!
+    for (let i = 1; i < walkPts.length; i++) {
+      const a = walkPts[i - 1];
+      const b = walkPts[i];
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.strokeStyle = isConstructive ? palette.pColor : palette.qColor;
+      ctx.lineWidth = isConstructive ? 2.8 * palette.strokeScale : 1.8 * palette.strokeScale;
+      ctx.stroke();
+
+      if (isConstructive && (i % Math.max(1, Math.floor(walkPts.length / 10)) === 0)) {
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, 2.8, 0, Math.PI * 2);
+        ctx.fillStyle = palette.textMain;
+        ctx.fill();
+      }
+    }
+
+    // Draw clean resultant vector endpoint & arrow head
+    const endX = cx + avgRe * R;
+    const endY = cy - avgIm * R;
     ctx.beginPath();
-    ctx.arc(cx + avgRe * R, cy - avgIm * R, isConstructive ? 6 : 4, 0, Math.PI * 2);
-    ctx.fillStyle = isConstructive ? '#67e8f9' : '#fb7185';
+    ctx.arc(endX, endY, isConstructive ? 6.5 : 4.5, 0, Math.PI * 2);
+    ctx.fillStyle = isConstructive ? palette.pColor : palette.alertColor;
     ctx.fill();
 
-    ctx.fillStyle = isConstructive ? '#67e8f9' : '#94a3b8';
-    ctx.font = 'bold 11px system-ui';
+    // Origin marker
+    ctx.beginPath();
+    ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+    ctx.fillStyle = palette.textMuted;
+    ctx.fill();
+
+    ctx.fillStyle = isConstructive ? palette.pColor : palette.textMuted;
+    ctx.font = 'bold 12px system-ui';
     ctx.textAlign = 'center';
     ctx.fillText(
       isConstructive
-        ? `⚡ k=${probeK} 相长干涉！同向叠加 |Σ|/M = ${mag.toFixed(2)}`
-        : `k=${probeK} 相消干涉（矢量抵消 |Σ|/M = ${mag.toFixed(2)}）`,
+        ? `k=${probeK} 相长叠加：${xs.length} 根相量首尾同向（|Σ|/M = ${mag.toFixed(2)}）`
+        : `k=${probeK} 相消抵消：首尾折线回绕原点（|Σ|/M = ${mag.toFixed(2)}）`,
       cx,
       18
     );
     ctx.textAlign = 'left';
-  }, [data, probeK]);
+  }, [data, probeK, palette]);
 
   // 3. Draw Full-Width QFT Measurement Probability Spectrum P(k) = |alpha_k|^2
   useEffect(() => {
@@ -261,14 +292,14 @@ export const ShorTheater: React.FC<ShorTheaterProps> = ({ externalParams }) => {
       }
 
       ctx.fillStyle = isProbed
-        ? '#22d3ee'
+        ? palette.pColor
         : s.is_peak
-        ? '#a78bfa'
+        ? palette.qColor
         : 'rgba(100, 116, 139, 0.45)';
       ctx.fillRect(bx, padT + plotH - bh, barW, bh);
 
       if (s.is_peak && s.k > 0) {
-        ctx.fillStyle = '#ddd6fe';
+        ctx.fillStyle = palette.textMain;
         ctx.font = 'bold 10px monospace';
         ctx.textAlign = 'center';
         ctx.fillText(`k=${s.k}`, bx + barW * 0.5, padT + plotH - bh - 5);
@@ -276,15 +307,15 @@ export const ShorTheater: React.FC<ShorTheaterProps> = ({ externalParams }) => {
     });
 
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = palette.textMuted;
     ctx.font = '10px monospace';
     ctx.fillText(`P(k)`, 8, padT + 10);
     ctx.fillText(`0`, padL, H - 8);
     ctx.fillText(`Q=${data.q_size}`, padL + plotW - 36, H - 8);
-    ctx.fillStyle = '#e2e8f0';
+    ctx.fillStyle = palette.textMain;
     ctx.font = '11px system-ui';
-    ctx.fillText('量子傅里叶变换测量概率谱 P(k) = |α_k|²（点击或拖动下方滑块探测任意频率 k 的相量叠加）', padL, 15);
-  }, [data, probeK]);
+    ctx.fillText('量子傅里叶变换测量概率谱 P(k) = |α_k|²（点击或拖动下方滑块探测任意频率 k）', padL, 15);
+  }, [data, probeK, palette]);
 
   const handleSpecClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!data?.q_size || !specCanvasRef.current) return;
@@ -317,9 +348,11 @@ export const ShorTheater: React.FC<ShorTheaterProps> = ({ externalParams }) => {
                   setAVal(defaultA);
                   execute(val, defaultA, 0);
                 }}
-                className={`font-mono-num rounded-lg px-2.5 py-1 transition ${
+                className={`font-mono-num cursor-pointer rounded-lg px-2.5 py-1 transition ${
                   nVal === val
-                    ? 'bg-violet-500/25 font-bold text-violet-100 ring-1 ring-violet-400/60'
+                    ? palette.isDoc
+                      ? 'bg-[#d4b06a]/22 font-bold text-[#f4e2b3] ring-1 ring-[#d4b06a]/60'
+                      : 'bg-violet-500/25 font-bold text-violet-100 ring-1 ring-violet-400/60'
                     : 'bg-slate-900/80 text-slate-400 ring-1 ring-slate-800 hover:text-slate-200'
                 }`}
               >

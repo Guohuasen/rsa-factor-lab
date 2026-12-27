@@ -4,6 +4,7 @@ import type { FactorResult } from '../lib/types';
 import { truncateBigInt } from '../lib/api';
 import { MathTex } from '../components/MathTex';
 import { TimelineBar } from '../components/TimelineBar';
+import { useTheme } from '../lib/theme';
 
 interface SmoothGroupTheaterProps {
   result: FactorResult;
@@ -11,6 +12,7 @@ interface SmoothGroupTheaterProps {
 }
 
 export const SmoothGroupTheater: React.FC<SmoothGroupTheaterProps> = ({ result, xrayMode }) => {
+  const { palette } = useTheme();
   const isPlus = result.algorithm === 'pplus1';
   const steps: any[] = result.viz?.steps ?? [];
   const crtInfo = isPlus ? result.viz?.crt_lucas : result.viz?.crt_group;
@@ -47,7 +49,7 @@ export const SmoothGroupTheater: React.FC<SmoothGroupTheaterProps> = ({ result, 
     const cx = W * 0.5;
     const cy = H * 0.52;
     const maxR = Math.min(W, H) * 0.39;
-    const accent = mode === 'p' ? '#22d3ee' : mode === 'q' ? '#f59e0b' : '#94a3b8';
+    const accent = mode === 'p' ? palette.pColor : mode === 'q' ? palette.qColor : '#94a3b8';
 
     // Concentric group-order entropy rings
     for (let rIdx = 1; rIdx <= 4; rIdx++) {
@@ -111,8 +113,8 @@ export const SmoothGroupTheater: React.FC<SmoothGroupTheaterProps> = ({ result, 
         if (i === 0) ctx.moveTo(pt.x, pt.y);
         else ctx.lineTo(pt.x, pt.y);
       });
-      ctx.strokeStyle = mode === 'p' ? 'rgba(34, 211, 238, 0.55)' : mode === 'q' ? 'rgba(245, 158, 11, 0.45)' : 'rgba(148, 163, 184, 0.38)';
-      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = mode === 'p' ? palette.pColor : mode === 'q' ? palette.qColor : 'rgba(148, 163, 184, 0.38)';
+      ctx.lineWidth = 1.6 * palette.strokeScale;
       ctx.stroke();
     }
 
@@ -125,22 +127,22 @@ export const SmoothGroupTheater: React.FC<SmoothGroupTheaterProps> = ({ result, 
     });
 
     if (collapsed) {
-      ctx.fillStyle = '#fda4af';
+      ctx.fillStyle = palette.alertColor;
       ctx.font = 'bold 12px system-ui';
       ctx.textAlign = 'center';
       ctx.fillText(
         mode === 'p'
-          ? `⚡ 群阶彻底坍缩至单位元！gcd = p`
-          : `⚡ 捕获非平凡因子 ${truncateBigInt(cur?.g, 12)}`,
+          ? `群阶已坍缩至单位元 · gcd = p`
+          : `已捕获非平凡因子 ${truncateBigInt(cur?.g, 12)}`,
         cx,
         24
       );
       ctx.textAlign = 'left';
     } else if (mode === 'q' && cur?.crt?.collapsed_p) {
-      ctx.fillStyle = '#fde68a';
+      ctx.fillStyle = palette.qColor;
       ctx.font = 'bold 11px system-ui';
       ctx.textAlign = 'center';
-      ctx.fillText('✓ 存在大素因子，轨道仍悬在外圈 → 非平凡因子分离！', cx, 24);
+      ctx.fillText('存在大素因子，轨道停留在外圈 → 因子成功分离', cx, 24);
       ctx.textAlign = 'left';
     }
   };

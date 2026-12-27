@@ -14,6 +14,7 @@ import type { AlgoId, AlgoMeta, FactorResult, SampleResult } from '../lib/types'
 import { generateSample, runFactor, truncateBigInt } from '../lib/api';
 import { MathTex } from '../components/MathTex';
 import { SceneChrome } from '../components/SceneChrome';
+import { useTheme } from '../lib/theme';
 import { RhoTheater } from '../theaters/RhoTheater';
 import { EcmTheater } from '../theaters/EcmTheater';
 import { QsTheater } from '../theaters/QsTheater';
@@ -52,6 +53,7 @@ const DEFAULT_PROFILE_FOR_ALGO: Record<AlgoId, { profile: string; bits: number; 
 };
 
 export const TheaterChamber: React.FC<TheaterChamberProps> = ({ algorithms, externalRequest }) => {
+  const { palette, projector } = useTheme();
   const [algo, setAlgo] = useState<AlgoId>('rho');
   const [nInput, setNInput] = useState('12606029');
   const [knownP, setKnownP] = useState<string | null>(null);
@@ -205,10 +207,10 @@ export const TheaterChamber: React.FC<TheaterChamberProps> = ({ algorithms, exte
   const activeMeta = algorithms.find((a) => a.id === algo);
 
   return (
-    <div className="flex flex-col gap-3">
-      {/* 1. Algorithm Selector Strip + CRT X-Ray Lens Switch */}
-      <div className="glass-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3">
-        <div className="flex flex-wrap items-center gap-1.5">
+    <div className="flex flex-col gap-2.5">
+      {/* 1. Compact Single-Row Algorithm Selector + CRT X-Ray Switch (zero 2-row wrap) */}
+      <div className="glass-panel flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2">
+        <div className="flex flex-wrap items-center gap-1">
           {algorithms.map((a) => {
             const active = a.id === algo;
             return (
@@ -216,14 +218,16 @@ export const TheaterChamber: React.FC<TheaterChamberProps> = ({ algorithms, exte
                 key={a.id}
                 type="button"
                 onClick={() => handleSelectAlgo(a.id)}
-                className={`group flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition ${
+                className={`flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium transition ${
                   active
-                    ? 'bg-cyan-500/20 text-cyan-100 ring-1 ring-cyan-400/60 shadow-[0_0_18px_rgba(34,211,238,0.18)]'
+                    ? palette.isDoc
+                      ? 'bg-[#d4b06a]/22 font-semibold text-[#f4e2b3] ring-1 ring-[#d4b06a]/60'
+                      : 'bg-cyan-500/20 font-semibold text-cyan-100 ring-1 ring-cyan-400/60'
                     : 'bg-slate-900/70 text-slate-400 ring-1 ring-slate-800/90 hover:bg-slate-800/80 hover:text-slate-200'
                 }`}
               >
                 <span>{a.name}</span>
-                <span className={`font-mono-num text-[10px] ${active ? 'text-cyan-300' : 'text-slate-500'}`}>
+                <span className={`font-mono-num hidden text-[10px] 2xl:inline ${active ? (palette.isDoc ? 'text-[#e3c37f]' : 'text-cyan-300') : 'text-slate-500'}`}>
                   {a.complexity}
                 </span>
               </button>
@@ -231,114 +235,123 @@ export const TheaterChamber: React.FC<TheaterChamberProps> = ({ algorithms, exte
           })}
         </div>
 
-        {/* Iconic CRT X-Ray Lens Toggle */}
+        {/* Compact CRT X-Ray Lens Switch */}
         <button
           type="button"
           onClick={() => setXrayMode((v) => !v)}
           disabled={!supportsCrt}
-          title={supportsCrt ? '切换攻击者盲态 (Z/nZ) 与 CRT 上帝视角 (Z/pZ × Z/qZ)' : '当前算法已直接呈现几何/线性代数本质'}
-          className={`flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+          title={supportsCrt ? '切换攻击者盲态 (Z/nZ) 与 CRT 事后投影视角 (Z/pZ × Z/qZ)' : '当前算法直接呈现几何或矩阵演化'}
+          className={`flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
             !supportsCrt
               ? 'cursor-not-allowed bg-slate-900/60 text-slate-500 ring-1 ring-slate-800'
               : xrayMode
-              ? 'xray-glow bg-cyan-500/20 text-cyan-100'
-              : 'bg-slate-900 text-slate-300 ring-1 ring-slate-700 hover:ring-cyan-500/50'
+              ? palette.isDoc
+                ? 'xray-glow bg-[#d4b06a]/20 text-[#f4e2b3]'
+                : 'xray-glow bg-cyan-500/20 text-cyan-100'
+              : 'bg-slate-900 text-slate-300 ring-1 ring-slate-700 hover:ring-[#d4b06a]/50'
           }`}
         >
-          {xrayMode && supportsCrt ? <Eye className="h-4 w-4 text-cyan-300" /> : <EyeOff className="h-4 w-4 text-slate-400" />}
-          <div className="text-left leading-tight">
-            <div>{supportsCrt ? (xrayMode ? 'CRT 透视镜：开启' : '攻击者盲区模式') : '几何直视模式'}</div>
-            <div className="text-[10px] font-normal text-slate-400">
-              {supportsCrt
-                ? xrayMode
-                  ? '事后投影 Z/pZ × Z/qZ'
-                  : '仅见混沌模 N 序列'
-                : '直视几何与矩阵机理'}
-            </div>
+          {xrayMode && supportsCrt ? (
+            <Eye className={`h-3.5 w-3.5 ${palette.isDoc ? 'text-[#e3c37f]' : 'text-cyan-300'}`} />
+          ) : (
+            <EyeOff className="h-3.5 w-3.5 text-slate-400" />
+          )}
+          <span>{supportsCrt ? (xrayMode ? 'CRT 透视：开启' : '攻击者盲区') : '几何直视'}</span>
+        </button>
+      </div>
+
+      {/* 2. Compact Input & Sample Workbench (auto-hidden in Projector Mode to raise visual focal point) */}
+      {!projector && (
+        <div className="glass-panel flex flex-wrap items-center gap-2 rounded-xl px-3 py-2 text-xs">
+          <div className="flex min-w-[200px] flex-1 items-center gap-2 rounded-lg border border-slate-700/80 bg-slate-950/90 px-2.5 py-1.5">
+            <span className={`font-mono-num shrink-0 whitespace-nowrap font-bold ${palette.isDoc ? 'text-[#e3c37f]' : 'text-cyan-400'}`}>
+              N =
+            </span>
+            <input
+              type="text"
+              value={nInput}
+              onChange={(e) => {
+                setNInput(e.target.value.replace(/[^0-9]/g, ''));
+                setKnownP(null);
+                setKnownQ(null);
+              }}
+              placeholder="输入任意十进制合数..."
+              className="font-mono-num w-full bg-transparent text-xs text-slate-100 outline-none"
+            />
+            <span className="font-mono-num whitespace-nowrap text-[10px] text-slate-500">
+              {nInput ? `${BigInt(nInput || '0').toString(2).length} bit` : ''}
+            </span>
           </div>
-        </button>
-      </div>
 
-      {/* 2. Compact Interactive Input & Sample Generator Workbench */}
-      <div className="glass-panel flex flex-wrap items-center gap-2.5 rounded-2xl px-4 py-2.5 text-xs">
-        <div className="flex min-w-[230px] flex-1 items-center gap-2 rounded-xl border border-slate-700/80 bg-slate-950/90 px-3 py-1.5">
-          <span className="font-mono-num shrink-0 whitespace-nowrap font-bold text-cyan-400">N =</span>
-          <input
-            type="text"
-            value={nInput}
+          <select
+            value={profile}
             onChange={(e) => {
-              setNInput(e.target.value.replace(/[^0-9]/g, ''));
-              setKnownP(null);
-              setKnownQ(null);
+              const p = e.target.value;
+              setProfile(p);
+              const found = PROFILE_OPTIONS.find((o) => o.id === p);
+              if (found) setBits(found.bits);
             }}
-            placeholder="输入任意十进制合数..."
-            className="font-mono-num w-full bg-transparent text-xs text-slate-100 outline-none"
-          />
-          <span className="font-mono-num whitespace-nowrap text-[10px] text-slate-500">
-            {nInput ? `${BigInt(nInput || '0').toString(2).length} bit` : ''}
-          </span>
+            className="rounded-lg border border-slate-700/80 bg-slate-950/90 px-2 py-1.5 text-xs text-slate-200 outline-none"
+          >
+            {PROFILE_OPTIONS.map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+
+          <div className="flex items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-950/90 px-2 py-1.5">
+            <span className="text-slate-400">位宽</span>
+            <input
+              type="number"
+              min={14}
+              max={128}
+              value={bits}
+              onChange={(e) => setBits(Number(e.target.value))}
+              className={`font-mono-num w-11 bg-transparent text-center outline-none ${palette.isDoc ? 'text-[#f4e2b3]' : 'text-cyan-200'}`}
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={handleGenerateAndRun}
+            disabled={loading}
+            className="flex cursor-pointer items-center gap-1 rounded-lg border border-slate-700 bg-slate-900/90 px-2.5 py-1.5 text-slate-200 transition hover:border-[#d4b06a]/50 hover:text-[#f4e2b3]"
+          >
+            <Shuffle className="h-3.5 w-3.5" />
+            换样本
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowParams((v) => !v)}
+            className={`flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1.5 transition ${
+              showParams
+                ? palette.isDoc
+                  ? 'border-[#d4b06a]/55 bg-[#d4b06a]/15 text-[#f4e2b3]'
+                  : 'border-cyan-500/50 bg-cyan-500/15 text-cyan-200'
+                : 'border-slate-700 bg-slate-900/90 text-slate-300'
+            }`}
+          >
+            <Sliders className="h-3.5 w-3.5" />
+            调参
+          </button>
+
+          <button
+            type="button"
+            onClick={() => executeRun(nInput, algo)}
+            disabled={loading || !nInput}
+            className={`flex cursor-pointer items-center gap-1 rounded-lg px-3.5 py-1.5 font-semibold transition hover:brightness-110 disabled:opacity-50 ${
+              palette.isDoc
+                ? 'bg-[#e3c37f] text-[#05050a]'
+                : 'bg-gradient-to-r from-cyan-500 to-sky-500 text-slate-950'
+            }`}
+          >
+            <Play className="h-3.5 w-3.5 fill-current" />
+            {loading ? '计算中…' : '执行分解'}
+          </button>
         </div>
-
-        <select
-          value={profile}
-          onChange={(e) => {
-            const p = e.target.value;
-            setProfile(p);
-            const found = PROFILE_OPTIONS.find((o) => o.id === p);
-            if (found) setBits(found.bits);
-          }}
-          className="rounded-xl border border-slate-700/80 bg-slate-950/90 px-2.5 py-2 text-xs text-slate-200 outline-none"
-        >
-          {PROFILE_OPTIONS.map((opt) => (
-            <option key={opt.id} value={opt.id}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-
-        <div className="flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-950/90 px-2.5 py-1.5">
-          <span className="text-slate-400">位宽</span>
-          <input
-            type="number"
-            min={14}
-            max={128}
-            value={bits}
-            onChange={(e) => setBits(Number(e.target.value))}
-            className="font-mono-num w-12 bg-transparent text-center text-cyan-200 outline-none"
-          />
-        </div>
-
-        <button
-          type="button"
-          onClick={handleGenerateAndRun}
-          disabled={loading}
-          className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900/90 px-3 py-2 text-slate-200 transition hover:border-cyan-500/50 hover:text-cyan-200"
-        >
-          <Shuffle className="h-3.5 w-3.5" />
-          换一组样本
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setShowParams((v) => !v)}
-          className={`flex items-center gap-1 rounded-xl border px-2.5 py-2 transition ${
-            showParams ? 'border-cyan-500/50 bg-cyan-500/15 text-cyan-200' : 'border-slate-700 bg-slate-900/90 text-slate-300'
-          }`}
-        >
-          <Sliders className="h-3.5 w-3.5" />
-          调参
-        </button>
-
-        <button
-          type="button"
-          onClick={() => executeRun(nInput, algo)}
-          disabled={loading || !nInput}
-          className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-500 to-sky-500 px-4 py-2 font-semibold text-slate-950 shadow-[0_0_20px_rgba(34,211,238,0.3)] transition hover:brightness-110 disabled:opacity-50"
-        >
-          <Play className="h-3.5 w-3.5 fill-current" />
-          {loading ? '计算中…' : '立即分解'}
-        </button>
-      </div>
+      )}
 
       {/* Collapsible Algorithm Parameters Drawer */}
       {showParams && (
@@ -414,24 +427,26 @@ export const TheaterChamber: React.FC<TheaterChamberProps> = ({ algorithms, exte
       {/* Documentary Academic Literature & Intuition Chrome */}
       <SceneChrome citationKey={algo} />
 
-      {/* 3. Live Result & Telemetry Strip */}
+      {/* 3. Compact Result & Telemetry Strip */}
       {result && (
-        <div className="glass-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-2.5 text-xs">
-          <div className="flex flex-wrap items-center gap-3">
+        <div className="glass-panel flex flex-wrap items-center justify-between gap-2.5 rounded-xl px-3.5 py-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2.5">
             <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-semibold ${
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold ${
                 result.status === 'factored'
-                  ? 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/40'
+                  ? palette.isDoc
+                    ? 'bg-[#d4b06a]/18 text-[#f4e2b3] ring-1 ring-[#d4b06a]/45'
+                    : 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/40'
                   : 'bg-amber-500/20 text-amber-200 ring-1 ring-amber-400/40'
               }`}
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
-              {result.status === 'factored' ? '分解成功 · 乘积已核验' : `未在预算内分解 (${result.status})`}
+              {result.status === 'factored' ? '分解成功 · 已核验' : `预算终止 (${result.status})`}
             </span>
 
             {result.factors.length === 2 ? (
               <MathTex
-                tex={`${truncateBigInt(result.n, 16)} = \\color{#22d3ee}{${truncateBigInt(result.factors[0], 14)}} \\times \\color{#f59e0b}{${truncateBigInt(result.factors[1], 14)}}`}
+                tex={`${truncateBigInt(result.n, 16)} = \\color{${palette.pColor}}{${truncateBigInt(result.factors[0], 14)}} \\times \\color{${palette.qColor}}{${truncateBigInt(result.factors[1], 14)}}`}
                 className="font-mono-num text-sm"
               />
             ) : (
@@ -439,27 +454,21 @@ export const TheaterChamber: React.FC<TheaterChamberProps> = ({ algorithms, exte
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-4 font-mono-num text-[11px] text-slate-300">
+          <div className="flex flex-wrap items-center gap-3.5 font-mono-num text-[11px] text-slate-300">
             <span className="flex items-center gap-1">
-              <Activity className="h-3.5 w-3.5 text-cyan-400" />
-              耗时 <strong className="text-cyan-200">{result.metrics.elapsed_ms.toFixed(2)} ms</strong>
+              <Activity className="h-3.5 w-3.5 text-[#73bdf2]" />
+              耗时 <strong className="text-slate-100">{result.metrics.elapsed_ms.toFixed(2)} ms</strong>
             </span>
             <span className="flex items-center gap-1">
-              <Cpu className="h-3.5 w-3.5 text-amber-400" />
-              总算术操作 <strong className="text-amber-200">{result.metrics.total_ops.toLocaleString()}</strong>
+              <Cpu className="h-3.5 w-3.5 text-[#e3c37f]" />
+              算术操作 <strong className="text-slate-100">{result.metrics.total_ops.toLocaleString()}</strong>
             </span>
             <span>
               乘/平方 <strong className="text-slate-100">{result.metrics.mul_sqr_ops.toLocaleString()}</strong>
             </span>
             <span>
-              GCD <strong className="text-rose-300">{result.metrics.counts?.gcd ?? 0}</strong>
+              GCD <strong className="text-[#e87a6e]">{result.metrics.counts?.gcd ?? 0}</strong>
             </span>
-            {result.crt_available && (
-              <span className="inline-flex items-center gap-1 rounded-md bg-cyan-950/60 px-2 py-0.5 text-[10px] text-cyan-300 ring-1 ring-cyan-500/30">
-                <Sparkles className="h-3 w-3" />
-                {result.crt_source === 'discovered' ? 'CRT 事后投影就绪' : 'CRT 教学透视就绪'}
-              </span>
-            )}
           </div>
         </div>
       )}

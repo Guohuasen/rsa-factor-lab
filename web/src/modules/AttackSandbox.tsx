@@ -91,8 +91,8 @@ export const AttackSandbox: React.FC<AttackSandboxProps> = ({ externalMode }) =>
 
     if (treePhase === 'network') {
       const cx = W * 0.5;
-      const cy = H * 0.57;
-      const rad = Math.min(W * 0.34, H * 0.31);
+      const cy = H * 0.60;
+      const rad = Math.min(W * 0.31, H * 0.27);
       const N = batchRes.nodes.length;
 
       // Subtle concentric radar circles
@@ -345,20 +345,30 @@ export const AttackSandbox: React.FC<AttackSandboxProps> = ({ externalMode }) =>
       ctx.fill();
       if (hit) {
         ctx.beginPath();
-        ctx.arc(x, y, 18, 0, Math.PI * 2);
-        ctx.strokeStyle = '#f43f5e';
+        ctx.arc(x, y, 16, 0, Math.PI * 2);
+        ctx.strokeStyle = palette.alertColor;
         ctx.lineWidth = 2.2;
         ctx.stroke();
-        ctx.fillStyle = '#fda4af';
+
+        const labelText = `第 ${c.step} 阶渐近分数命中私钥 d = ${truncateBigInt(c.d, 12)}`;
+        const boxW = Math.min(280, labelText.length * 7.5 + 18);
+        const bx = Math.max(padL + 6, Math.min(W - padR - boxW, x - boxW - 14));
+        const by = Math.max(padT + 8, y - 34);
+        ctx.fillStyle = 'rgba(8, 10, 18, 0.92)';
+        ctx.fillRect(bx, by, boxW, 22);
+        ctx.strokeStyle = palette.alertColor;
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(bx, by, boxW, 22);
+        ctx.fillStyle = '#f4e2b3';
         ctx.font = 'bold 11px system-ui';
-        ctx.fillText(`⚡ 第 ${c.step} 阶渐近分数命中私钥 d = ${truncateBigInt(c.d, 12)}！`, Math.max(padL + 8, x - 220), Math.max(padT + 18, y - 16));
+        ctx.fillText(labelText, bx + 8, by + 15);
       }
     });
 
-    ctx.fillStyle = '#e2e8f0';
+    ctx.fillStyle = palette.textMain;
     ctx.font = 'bold 12px system-ui';
     ctx.fillText('连分数渐近逼近误差 log₁₀|e/N − k/d| vs Legendre 定理上界 1/(2d²)', padL, 20);
-  }, [wienerRes, submode]);
+  }, [wienerRes, submode, palette]);
 
   const activeDecryptDemo =
     submode === 'batch_gcd'
@@ -410,10 +420,14 @@ export const AttackSandbox: React.FC<AttackSandboxProps> = ({ externalMode }) =>
               executeActive(submode, nextSeed);
             }}
             disabled={loading}
-            className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 px-4 py-2 text-xs font-bold text-slate-950 shadow-[0_0_20px_rgba(244,63,94,0.3)] transition hover:brightness-110 disabled:opacity-50"
+            className={`flex cursor-pointer items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition hover:brightness-110 disabled:opacity-50 ${
+              palette.isDoc
+                ? 'bg-[#e3c37f] text-[#05050a]'
+                : 'bg-gradient-to-r from-rose-500 to-amber-500 text-slate-950'
+            }`}
           >
             <Zap className="h-3.5 w-3.5 fill-current" />
-            {loading ? '正在实施破解…' : '重新加密并现场攻破'}
+            {loading ? '正在执行破译…' : '重新加密并破译'}
           </button>
         </div>
 
