@@ -141,7 +141,7 @@ export const App: React.FC = () => {
                         : 'bg-cyan-500/15 text-cyan-300 ring-1 ring-cyan-500/30'
                     }`}
                   >
-                    RSA 分解实验平台
+                    RSA 大整数分解实验平台
                   </span>
                 )}
                 <span

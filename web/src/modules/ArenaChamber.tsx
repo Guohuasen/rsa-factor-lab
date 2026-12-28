@@ -174,8 +174,8 @@ export const ArenaChamber: React.FC<ArenaChamberProps> = ({ algorithms, external
     if (!container) return;
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(42, container.clientWidth / Math.max(1, container.clientHeight), 0.1, 100);
-    camera.position.set(6.8, 5.4, 7.6);
+    const camera = new THREE.PerspectiveCamera(40, container.clientWidth / Math.max(1, container.clientHeight), 0.1, 100);
+    camera.position.set(7.6, 5.9, 8.8);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -372,35 +372,34 @@ export const ArenaChamber: React.FC<ArenaChamberProps> = ({ algorithms, external
       st.meshGroup.add(orb);
     });
 
-    // Crisp always-facing 3D Axis Labels anchored to the terrain floor edges!
+    // Compact 3D Axis Labels spaced at outer endpoints to prevent sprite collisions during rotation
     const makeAxisSprite = (label: string, color: string) => {
       const c = document.createElement('canvas');
       c.width = 256;
       c.height = 64;
       const g = c.getContext('2d')!;
-      g.fillStyle = 'rgba(6, 8, 16, 0.78)';
-      g.fillRect(6, 10, 244, 44);
+      g.fillStyle = 'rgba(6, 8, 16, 0.84)';
+      g.fillRect(8, 12, 240, 40);
       g.strokeStyle = color;
       g.lineWidth = 2;
-      g.strokeRect(6, 10, 244, 44);
+      g.strokeRect(8, 12, 240, 40);
       g.fillStyle = color;
-      g.font = 'bold 24px monospace';
+      g.font = 'bold 22px monospace';
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       g.fillText(label, 128, 33);
       const tex = new THREE.CanvasTexture(c);
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
-      sp.scale.set(1.55, 0.38, 1);
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: true }));
+      sp.scale.set(1.22, 0.30, 1);
       return sp;
     };
 
     const labels: Array<[string, string, number, number, number]> = [
-      ['32 bit', '#e3c37f', -width * 0.5, -1.25, depth * 0.5 + 0.55],
-      ['256 bit', '#e3c37f', 0, -1.25, depth * 0.5 + 0.55],
-      ['2048 bit', '#e3c37f', width * 0.5, -1.25, depth * 0.5 + 0.55],
-      ['平衡强密钥', '#73bdf2', width * 0.5 + 0.85, -1.25, -depth * 0.5],
-      ['结构弱缺陷', '#e87a6e', width * 0.5 + 0.85, -1.25, depth * 0.5],
-      ['log₂(ops)', '#e2e8f0', -width * 0.5 - 0.55, 1.9, -depth * 0.5],
+      ['32 bit', '#e3c37f', -width * 0.42, -1.2, depth * 0.5 + 0.65],
+      ['2048 bit', '#e3c37f', width * 0.28, -1.2, depth * 0.5 + 0.65],
+      ['平衡强密钥', '#73bdf2', width * 0.5 + 1.15, -1.2, -depth * 0.35],
+      ['结构弱缺陷', '#e87a6e', width * 0.5 + 1.15, -1.2, depth * 0.26],
+      ['log₂(ops)', '#e2e8f0', -width * 0.5 - 0.65, 2.35, -depth * 0.5 - 0.2],
     ];
     labels.forEach(([txt, col, lx, ly, lz]) => {
       const sp = makeAxisSprite(txt, col);
@@ -582,34 +581,34 @@ export const ArenaChamber: React.FC<ArenaChamberProps> = ({ algorithms, external
           </div>
         </div>
 
-        {/* Right 7 cols: WebGL 3D Cryptographic Complexity & Vulnerability Phase-Space Terrain */}
-        <div className="stage-surface relative flex h-[540px] flex-col overflow-hidden rounded-2xl lg:col-span-7">
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-wrap items-start justify-between gap-2 bg-gradient-to-b from-slate-950/95 via-slate-950/60 to-transparent px-4 py-3">
+        {/* Right 7 cols: WebGL 3D Complexity Surface with dedicated non-overlapping header & legend */}
+        <div className="stage-surface flex h-[540px] flex-col overflow-hidden rounded-2xl lg:col-span-7">
+          <div className="flex shrink-0 flex-wrap items-start justify-between gap-2 border-b border-slate-800/75 bg-slate-950/90 px-4 py-2.5">
             <div>
               <div className="flex items-center gap-2">
                 <Mountain className="h-4 w-4 text-cyan-400" />
                 <span className="text-xs font-bold text-slate-100">
-                  WebGL 3D 密码学复杂度与密钥脆弱性相空间地形
+                  WebGL 3D 密码学复杂度与密钥结构相空间曲面
                 </span>
               </div>
               <p className="mt-0.5 text-[11px] text-slate-400">
-                X 轴：模数位宽 (32 → 2048 bit) · Z 轴：密钥结构缺陷度 (平衡强密钥 → 弱结构) · 高度：有效攻破代价 log₂(ops)
+                X 轴：模数位宽 (32 → 2048 bit) · Z 轴：密钥结构缺陷度 (平衡强密钥 → 弱结构) · 高度：理论计算代价 log₂(ops)
               </p>
             </div>
-            <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 text-[11px]">
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
               <button
                 type="button"
                 onClick={handleLoadMeasuredPins}
                 disabled={benchLoading}
-                className="flex items-center gap-1 rounded-lg border border-yellow-400/40 bg-yellow-500/15 px-2.5 py-1 font-semibold text-yellow-200 transition hover:bg-yellow-500/25 disabled:opacity-50"
+                className="flex cursor-pointer items-center gap-1 rounded-lg border border-yellow-400/40 bg-yellow-500/15 px-2.5 py-1 font-semibold text-yellow-200 transition hover:bg-yellow-500/25 disabled:opacity-50"
               >
                 <Sparkles className="h-3 w-3" />
-                {benchLoading ? '正在本机实测…' : '叠加本机实测金针'}
+                {benchLoading ? '正在本机实测…' : '叠加本机实测点'}
               </button>
               <button
                 type="button"
                 onClick={() => setShowShorPlane((v) => !v)}
-                className={`flex items-center gap-1 rounded-lg border px-2.5 py-1 transition ${
+                className={`flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 transition ${
                   showShorPlane
                     ? 'border-violet-400/50 bg-violet-500/20 text-violet-200'
                     : 'border-slate-700 bg-slate-900/80 text-slate-400'
@@ -621,7 +620,7 @@ export const ArenaChamber: React.FC<ArenaChamberProps> = ({ algorithms, external
               <button
                 type="button"
                 onClick={() => setAutoRotate((v) => !v)}
-                className={`flex items-center gap-1 rounded-lg border px-2 py-1 transition ${
+                className={`flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 transition ${
                   autoRotate ? 'border-cyan-500/40 bg-cyan-500/15 text-cyan-200' : 'border-slate-700 bg-slate-900/80 text-slate-400'
                 }`}
               >
@@ -630,10 +629,10 @@ export const ArenaChamber: React.FC<ArenaChamberProps> = ({ algorithms, external
             </div>
           </div>
 
-          <div ref={terrainMountRef} className="h-full w-full cursor-grab active:cursor-grabbing" />
+          <div ref={terrainMountRef} className="min-h-0 w-full flex-1 cursor-grab active:cursor-grabbing" />
 
-          {/* Bottom Legend & Milestones */}
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-t from-slate-950/95 via-slate-950/80 to-transparent px-4 py-3 text-[11px]">
+          {/* Dedicated In-Flow Bottom Legend (never overlapped by rotating 3D axis sprites) */}
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-800/75 bg-slate-950/92 px-4 py-2.5 text-[11px]">
             <div className="flex flex-wrap items-center gap-3">
               <span className="flex items-center gap-1 text-violet-300"><i className="h-2.5 w-2.5 rounded-sm bg-violet-500" /> GNFS 主导区 (L[1/3])</span>
               <span className="flex items-center gap-1 text-emerald-300"><i className="h-2.5 w-2.5 rounded-sm bg-emerald-500" /> QS 主导区 (L[1/2])</span>

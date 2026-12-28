@@ -84,7 +84,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
           className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${activePill}`}
         >
           {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-          <span>{playing ? '暂停' : '演化'}</span>
+          <span>{playing ? '暂停' : '播放'}</span>
         </button>
         <button
           type="button"

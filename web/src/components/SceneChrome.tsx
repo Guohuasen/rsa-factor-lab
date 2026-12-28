@@ -20,7 +20,7 @@ export const SceneChrome: React.FC<SceneChromeProps> = ({ citationKey }) => {
 
   if (!cite) return null;
 
-  const showNote = !projector && expanded;
+  const isExpanded = expanded;
 
   return (
     <div
@@ -31,7 +31,7 @@ export const SceneChrome: React.FC<SceneChromeProps> = ({ citationKey }) => {
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        {/* Left: Year Stamp + Title + Inline Intuition Toggle */}
+        {/* Left: Year Stamp + Title + Inline Intuition Preview (hidden once expanded to avoid duplicate text) */}
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <span
             className={`font-mono-num shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-bold tracking-wider ${
@@ -49,9 +49,11 @@ export const SceneChrome: React.FC<SceneChromeProps> = ({ citationKey }) => {
           >
             {cite.titleZh}
           </h2>
-          <span className="hidden truncate text-[11px] text-slate-400 xl:inline">
-            — {cite.intuition.replace(/^核心直觉：/, '')}
-          </span>
+          {!isExpanded && !projector && (
+            <span className="hidden truncate text-[11px] text-slate-400 xl:inline">
+              — {cite.intuition.replace(/^核心直觉：/, '')}
+            </span>
+          )}
         </div>
 
         {/* Right: Citation + Expand Note + Vermilion Seal */}
@@ -80,8 +82,8 @@ export const SceneChrome: React.FC<SceneChromeProps> = ({ citationKey }) => {
         </div>
       </div>
 
-      {(showNote || (projector && expanded)) && (
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/70 pt-1.5 text-[11px] leading-relaxed text-slate-300">
+      {isExpanded && (
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/70 pt-1.5 text-[11px] leading-relaxed text-slate-300 [text-wrap:pretty]">
           <span>{cite.intuition}</span>
           <span className="font-latin-serif italic text-[#b5a37a]">
             {cite.isFormalPaper ? `“${cite.paper}”` : cite.paper}

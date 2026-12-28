@@ -507,7 +507,7 @@ export const AttackSandbox: React.FC<AttackSandboxProps> = ({ externalMode }) =>
               <div className="flex items-center justify-between border-b border-slate-800/80 px-4 py-2.5 text-xs">
                 <div className="flex items-center gap-2">
                   <span className="font-bold text-rose-300">
-                    沦陷设备：{batchRes.compromised_count} / {batchRes.fleet_size}
+                    受影响公钥：{batchRes.compromised_count} / {batchRes.fleet_size}
                   </span>
                   <span className="font-mono-num text-slate-400">({batchRes.elapsed_ms} ms 完成全树检测)</span>
                 </div>
@@ -631,15 +631,15 @@ export const AttackSandbox: React.FC<AttackSandboxProps> = ({ externalMode }) =>
                 </div>
               </div>
             ) : (
-              <p className="py-10 text-center text-xs text-slate-500">点击上方按钮运行实战攻防演练</p>
+              <p className="py-10 text-center text-xs text-slate-500">点击上方按钮运行攻击示例</p>
             )}
           </div>
 
           {/* Mathematical Takeaway */}
-          <div className="rounded-xl border border-slate-800/80 bg-slate-950/70 p-3 text-[11px] leading-relaxed text-slate-400">
+          <div className="rounded-xl border border-slate-800/80 bg-slate-950/70 p-3 text-[11px] leading-relaxed text-slate-400 [text-wrap:pretty]">
             {submode === 'batch_gcd' && (
               <>
-                <strong className="text-slate-200">原理说明：</strong> Heninger 等人在 2012 年的实测研究中指出，部分网络设备因启动阶段随机数熵不足而生成共享素数 <MathTex tex="p" /> 的 RSA 公钥。Bernstein 乘积树与余数树无需逐对求最大公约数，可在近线性复杂度内筛出存在公因子的密钥对。
+                <strong className="text-slate-200">原理说明：</strong> Heninger 等人在 2012 年研究中指出，部分设备因启动阶段随机数熵不足而生成共享素数 <MathTex tex="p" /> 的公钥。Bernstein 乘积树与余数树无需逐对求 GCD，可在近线性时间内筛出共享因子的密钥对。
               </>
             )}
             {submode === 'wiener' && (

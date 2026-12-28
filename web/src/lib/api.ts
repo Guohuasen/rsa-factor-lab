@@ -116,7 +116,7 @@ export function openArenaStream(
   };
   es.onerror = () => {
     es.close();
-    onError('实时竞速连接已结束或中断');
+    onError('并发比较连接已结束或中断');
   };
   return () => es.close();
 }

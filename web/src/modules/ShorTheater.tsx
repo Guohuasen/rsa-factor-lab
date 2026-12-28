@@ -248,7 +248,7 @@ export const ShorTheater: React.FC<ShorTheaterProps> = ({ externalParams }) => {
     ctx.fillText(
       isConstructive
         ? `k=${probeK} 相长叠加：${xs.length} 根相量首尾同向（|Σ|/M = ${mag.toFixed(2)}）`
-        : `k=${probeK} 相消抵消：首尾折线回绕原点（|Σ|/M = ${mag.toFixed(2)}）`,
+        : `k=${probeK} 相消干涉：首尾折线回绕原点（|Σ|/M = ${mag.toFixed(2)}）`,
       cx,
       18
     );

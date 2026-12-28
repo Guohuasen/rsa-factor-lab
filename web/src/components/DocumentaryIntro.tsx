@@ -280,15 +280,15 @@ export const DocumentaryIntro: React.FC<DocumentaryIntroProps> = ({ open, onClos
           'radial-gradient(circle at 50% 48%, rgba(212,176,106,0.07) 0%, rgba(5,5,10,0.98) 70%)',
       }}
     >
-      {/* Top Chrome: Year Stamp + Citation + Close */}
+      {/* Top Chrome: Year Stamp + Chapter Counter + Citation + Close */}
       <div className="mx-auto flex w-full max-w-[1440px] shrink-0 items-center justify-between gap-2 border-b border-[#d4b06a]/20 pb-2">
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="font-mono-num shrink-0 text-sm font-bold tracking-[0.2em] text-[#e3c37f]">
             {chap.stamp}
           </span>
           <span className="h-3.5 w-px shrink-0 bg-[#d4b06a]/35" />
-          <span className="font-latin-serif hidden truncate text-xs tracking-[0.18em] text-[#a58e57] sm:inline">
-            {chap.latin}
+          <span className="font-mono-num hidden shrink-0 text-xs tracking-wider text-[#a58e57] sm:inline">
+            第 {chapIdx + 1} / {CHAPTERS.length} 幕
           </span>
         </div>
 

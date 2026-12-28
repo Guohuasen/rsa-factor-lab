@@ -252,7 +252,7 @@ export const TheaterChamber: React.FC<TheaterChamberProps> = ({ algorithms, exte
           type="button"
           onClick={() => setXrayMode((v) => !v)}
           disabled={!supportsCrt}
-          title={supportsCrt ? '切换攻击者盲态 (Z/nZ) 与 CRT 事后投影视角 (Z/pZ × Z/qZ)' : '当前算法直接呈现几何或矩阵演化'}
+          title={supportsCrt ? '切换仅模 N 视角 (Z/nZ) 与 CRT 事后投影视角 (Z/pZ × Z/qZ)' : '当前算法直接呈现几何或矩阵过程'}
           className={`flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
             !supportsCrt
               ? 'cursor-not-allowed bg-slate-900/60 text-slate-500 ring-1 ring-slate-800'
@@ -268,7 +268,7 @@ export const TheaterChamber: React.FC<TheaterChamberProps> = ({ algorithms, exte
           ) : (
             <EyeOff className="h-3.5 w-3.5 text-slate-400" />
           )}
-          <span>{supportsCrt ? (xrayMode ? 'CRT 透视：开启' : '攻击者盲区') : '几何直视'}</span>
+          <span>{supportsCrt ? (xrayMode ? 'CRT 投影：开启' : '仅模 N 视角') : '几何直视'}</span>
         </button>
       </div>
 

@@ -351,7 +351,7 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
       // Attacker Blind View: modular phase scatter (shows why attacker sees noise)
       ctx.fillStyle = '#94a3b8';
       ctx.font = '12px system-ui';
-      ctx.fillText('攻击者盲区：仅见模 N 伪随机跳跃（打开 CRT 透视即可显形 ρ 环）', 14, 24);
+      ctx.fillText('仅模 N 视角：仅见模 N 伪随机跳跃（开启 CRT 投影即可观察模 p 的 ρ 环）', 14, 24);
       const upto = Math.min(idx, steps.length - 1);
       const pad = 34;
       const plotW = W - pad * 2;
@@ -533,7 +533,7 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
                   <Eye className="h-3 w-3 shrink-0" />
                   {canXray ? (
                     <span className="inline-flex items-center gap-1">
-                      <span>CRT 透视 · 3D 环面</span>
+                      <span>CRT 投影 · 3D 环面</span>
                       <MathTex tex="S^1_p \times S^1_q" />
                     </span>
                   ) : (
@@ -550,7 +550,7 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
               <p className="mt-1 text-xs text-slate-400">
                 {canXray
                   ? '青色管壁经线 = mod p · 琥珀主环纬线 = mod q · 鼠标左键拖拽旋转 3D 环面'
-                  : '当前为模 N 盲态视角，点击右上角可开启 CRT 事后投影视图'}
+                  : '当前为仅模 N 视角，点击右上角可开启 CRT 事后投影视图'}
               </p>
             </div>
             <button
@@ -602,7 +602,7 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
             <div className="mb-2 flex items-center justify-between">
               <span className="flex items-center gap-1.5 font-semibold text-slate-200">
                 <Sparkles className="h-3.5 w-3.5 text-cyan-400" />
-                实时状态透视 (Step {current?.step ?? 0})
+                当前迭代状态 (Step {current?.step ?? 0})
               </span>
               {current?.g && current.g !== '1' && current.g !== result.n ? (
                 <span className="rounded-full bg-rose-500/20 px-2.5 py-0.5 font-mono-num font-bold text-rose-300 ring-1 ring-rose-500/40">
@@ -631,7 +631,7 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
                     </div>
                   </>
                 ) : (
-                  <div className="mt-1 text-[11px] text-slate-500">已隐藏（盲态模式）</div>
+                  <div className="mt-1 text-[11px] text-slate-500">已隐藏（仅模 N 视角）</div>
                 )}
               </div>
             </div>
