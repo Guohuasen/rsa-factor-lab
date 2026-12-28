@@ -52,6 +52,54 @@ const DEFAULT_PROFILE_FOR_ALGO: Record<AlgoId, { profile: string; bits: number; 
   trial: { profile: 'small', bits: 28, seed: 42 },
 };
 
+const ALGO_SUITABLE_HINT: Record<AlgoId, string> = {
+  rho: 'Pollard ρ 在 4 秒预算内可演示 22–64 bit 平衡双素数，或 36–128 bit 含较小因子样本。',
+  ecm: '椭圆曲线法 ECM 仅依赖最小素因子大小，可演示 22–64 bit 平衡双素数，或 36–128 bit 含较小因子样本。',
+  qs: '二次筛法 QS 的复杂度仅取决于模数总位宽（不利用相近素数或 p±1 光滑性），在 4 秒教学预算内适合演示 22–52 bit 平衡合数。',
+  fermat: 'Fermat 平方差专门针对「相近素因子」（可演示至 128 bit）；对平衡双素数或光滑素数会迅速耗尽预算。',
+  pminus1: 'Pollard p − 1 专门针对「p−1 光滑素数」（可演示至 128 bit）；若 p−1 含大素因子则无法分解。',
+  pplus1: 'Williams p + 1 专门针对「p+1 光滑素数」（可演示至 128 bit）；若 p+1 含大素因子则无法分解。',
+  trial: '试除法 Trial 适合演示 14–34 bit 小合数，或 28–96 bit 含较小因子样本。',
+};
+
+const MATCHED_ALGO_FOR_PROFILE: Record<string, { algo: AlgoId; label: string }> = {
+  close: { algo: 'fermat', label: 'Fermat 平方差' },
+  smooth_minus: { algo: 'pminus1', label: 'Pollard p − 1' },
+  smooth_plus: { algo: 'pplus1', label: 'Williams p + 1' },
+  small: { algo: 'rho', label: 'Pollard ρ' },
+};
+
+function computeAutoParams(targetAlgo: AlgoId, targetBits: number) {
+  if (targetAlgo === 'rho') {
+    return { brent: targetBits > 38, B1: 1200, curves: 24, B: 80 };
+  }
+  if (targetAlgo === 'ecm') {
+    const b1 = targetBits <= 26 ? 60 : targetBits <= 36 ? 150 : targetBits <= 48 ? 400 : 1200;
+    const curves = targetBits <= 32 ? 24 : 36;
+    return { brent: false, B1: b1, curves, B: 80 };
+  }
+  if (targetAlgo === 'qs') {
+    const B = targetBits <= 26 ? 80 : targetBits <= 36 ? 120 : targetBits <= 48 ? 300 : 600;
+    const interval = targetBits <= 34 ? 160 : 256;
+    return { brent: false, B1: 1200, curves: 24, B, interval };
+  }
+  if (targetAlgo === 'pminus1' || targetAlgo === 'pplus1') {
+    const b1 = targetBits <= 48 ? 1200 : 2000;
+    return { brent: false, B1: b1, curves: 24, B: 80 };
+  }
+  return { brent: false, B1: 1200, curves: 24, B: 80 };
+}
+
+function estimateBitsFromString(nStr: string, fallback: number): number {
+  try {
+    const cleaned = nStr.trim();
+    if (!cleaned || !/^\d+$/.test(cleaned)) return fallback;
+    return BigInt(cleaned).toString(2).length;
+  } catch {
+    return fallback;
+  }
+}
+
 export const TheaterChamber: React.FC<TheaterChamberProps> = ({ algorithms, externalRequest }) => {
   const { palette, projector } = useTheme();
   const [algo, setAlgo] = useState<AlgoId>('rho');
@@ -63,11 +111,12 @@ export const TheaterChamber: React.FC<TheaterChamberProps> = ({ algorithms, exte
   const [seed, setSeed] = useState(42);
   const [xrayMode, setXrayMode] = useState(true);
 
-  // Tunable algorithm params
+  // Tunable algorithm params (auto-scale with bit width unless manually overridden in the drawer)
   const [brent, setBrent] = useState(false);
   const [b1, setB1] = useState(80);
   const [curves, setCurves] = useState(24);
   const [qsB, setQsB] = useState(80);
+  const [manualParams, setManualParams] = useState(false);
   const [showParams, setShowParams] = useState(false);
 
   const [loading, setLoading] = useState(false);
@@ -83,24 +132,38 @@ export const TheaterChamber: React.FC<TheaterChamberProps> = ({ algorithms, exte
         kq?: string | null;
         overrideParams?: Record<string, any>;
         targetSeed?: number;
+        useAutoParams?: boolean;
       }
     ) => {
       setLoading(true);
       setError(null);
       try {
-        const params: Record<string, any> = opts?.overrideParams ?? {
-          brent,
-          B1: targetAlgo === 'ecm' ? b1 : Math.max(b1, 1000),
-          curves,
-          B: qsB,
-        };
+        const effBits = estimateBitsFromString(targetN, bits);
+        let params: Record<string, any>;
+        if (opts?.overrideParams) {
+          params = opts.overrideParams;
+        } else if (opts?.useAutoParams ?? !manualParams) {
+          const auto = computeAutoParams(targetAlgo, effBits);
+          setBrent(auto.brent);
+          setB1(auto.B1);
+          setCurves(auto.curves);
+          setQsB(auto.B);
+          params = auto;
+        } else {
+          params = {
+            brent,
+            B1: targetAlgo === 'ecm' ? b1 : Math.max(b1, 1000),
+            curves,
+            B: qsB,
+          };
+        }
         const res = await runFactor({
           n: targetN.trim(),
           algorithm: targetAlgo,
           params,
           seed: opts?.targetSeed ?? seed,
           time_limit: 4.0,
-          max_ops: 350_000,
+          max_ops: 1_500_000,
           known_p: opts?.kp ?? knownP,
           known_q: opts?.kq ?? knownQ,
         });
@@ -111,7 +174,7 @@ export const TheaterChamber: React.FC<TheaterChamberProps> = ({ algorithms, exte
         setLoading(false);
       }
     },
-    [brent, b1, curves, qsB, seed, knownP, knownQ]
+    [brent, b1, curves, qsB, seed, knownP, knownQ, bits, manualParams]
   );
 
   // Initial auto-load with Act 1 visual_small Pollard rho (skip if mounted directly via externalRequest)
@@ -163,30 +226,37 @@ export const TheaterChamber: React.FC<TheaterChamberProps> = ({ algorithms, exte
 
   const handleSelectAlgo = async (nextAlgo: AlgoId) => {
     setAlgo(nextAlgo);
+    setManualParams(false);
     const def = DEFAULT_PROFILE_FOR_ALGO[nextAlgo];
     setProfile(def.profile);
     setBits(def.bits);
     setSeed(def.seed);
-    if (nextAlgo === 'ecm') setB1(60);
-    if (nextAlgo === 'pminus1' || nextAlgo === 'pplus1') setB1(1200);
-    if (nextAlgo === 'qs') setQsB(75);
+    const auto = computeAutoParams(nextAlgo, def.bits);
+    setBrent(auto.brent);
+    setB1(auto.B1);
+    setCurves(auto.curves);
+    setQsB(auto.B);
     try {
       const s = await generateSample(def.bits, def.profile, def.seed);
       setNInput(s.n);
       setKnownP(s.p);
       setKnownQ(s.q);
-      const overrideParams =
-        nextAlgo === 'rho'
-          ? { brent: false }
-          : nextAlgo === 'ecm'
-          ? { B1: 60, curves: 24 }
-          : nextAlgo === 'qs'
-          ? { B: 75, interval: 140 }
-          : { B1: 1200 };
-      await executeRun(s.n, nextAlgo, { kp: s.p, kq: s.q, overrideParams, targetSeed: def.seed });
+      await executeRun(s.n, nextAlgo, { kp: s.p, kq: s.q, overrideParams: auto, targetSeed: def.seed });
     } catch (err: any) {
       setError(err?.message || '样本生成失败');
     }
+  };
+
+  const handleRunCurrentNWithAlgo = async (nextAlgo: AlgoId) => {
+    setAlgo(nextAlgo);
+    setManualParams(false);
+    const effBits = estimateBitsFromString(nInput, bits);
+    const auto = computeAutoParams(nextAlgo, effBits);
+    setBrent(auto.brent);
+    setB1(auto.B1);
+    setCurves(auto.curves);
+    setQsB(auto.B);
+    await executeRun(nInput, nextAlgo, { kp: knownP, kq: knownQ, overrideParams: auto, targetSeed: seed });
   };
 
   const handleGenerateAndRun = async () => {
@@ -197,7 +267,7 @@ export const TheaterChamber: React.FC<TheaterChamberProps> = ({ algorithms, exte
       setNInput(s.n);
       setKnownP(s.p);
       setKnownQ(s.q);
-      await executeRun(s.n, algo, { kp: s.p, kq: s.q, targetSeed: nextSeed });
+      await executeRun(s.n, algo, { kp: s.p, kq: s.q, targetSeed: nextSeed, useAutoParams: !manualParams });
     } catch (err: any) {
       setError(err?.message || '样本生成失败');
     }
@@ -373,7 +443,10 @@ export const TheaterChamber: React.FC<TheaterChamberProps> = ({ algorithms, exte
               <input
                 type="checkbox"
                 checked={brent}
-                onChange={(e) => setBrent(e.target.checked)}
+                onChange={(e) => {
+                  setManualParams(true);
+                  setBrent(e.target.checked);
+                }}
                 className="accent-cyan-400"
               />
               启用 Brent 批量 GCD 加速（取消勾选可观察经典 Floyd 龟兔逐步追踪）
@@ -387,7 +460,10 @@ export const TheaterChamber: React.FC<TheaterChamberProps> = ({ algorithms, exte
                 min={10}
                 max={20000}
                 value={b1}
-                onChange={(e) => setB1(Number(e.target.value))}
+                onChange={(e) => {
+                  setManualParams(true);
+                  setB1(Number(e.target.value));
+                }}
                 className="font-mono-num w-20 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-cyan-200"
               />
             </label>
@@ -400,7 +476,10 @@ export const TheaterChamber: React.FC<TheaterChamberProps> = ({ algorithms, exte
                 min={2}
                 max={100}
                 value={curves}
-                onChange={(e) => setCurves(Number(e.target.value))}
+                onChange={(e) => {
+                  setManualParams(true);
+                  setCurves(Number(e.target.value));
+                }}
                 className="font-mono-num w-16 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-cyan-200"
               />
             </label>
@@ -413,7 +492,10 @@ export const TheaterChamber: React.FC<TheaterChamberProps> = ({ algorithms, exte
                 min={15}
                 max={2000}
                 value={qsB}
-                onChange={(e) => setQsB(Number(e.target.value))}
+                onChange={(e) => {
+                  setManualParams(true);
+                  setQsB(Number(e.target.value));
+                }}
                 className="font-mono-num w-20 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-cyan-200"
               />
             </label>
@@ -486,8 +568,28 @@ export const TheaterChamber: React.FC<TheaterChamberProps> = ({ algorithms, exte
           </div>
 
           {result.status !== 'factored' && result.status !== 'prime' && (
-            <div className="border-t border-slate-800/70 pt-1.5 text-[11px] text-amber-200/90 [text-wrap:pretty]">
-              当前 {result.bits}-bit 样本在单次交互预算（350,000 次算术操作 / 4 秒）内未完成分解，下方保留预算耗尽前已记录的搜索轨迹供回放观察；如需观察完整分解过程，平衡双素数建议选择 22–38 bit，相近素因子或光滑素数可演示至 96–128 bit。
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/70 pt-1.5 text-[11px] text-amber-200/90 [text-wrap:pretty]">
+              <span>
+                当前 {result.bits}-bit 样本未在单次交互预算内完成分解（下方保留耗尽前的真实搜索轨迹）。{ALGO_SUITABLE_HINT[algo]}
+              </span>
+              <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                {MATCHED_ALGO_FOR_PROFILE[profile] && MATCHED_ALGO_FOR_PROFILE[profile].algo !== algo && (
+                  <button
+                    type="button"
+                    onClick={() => handleRunCurrentNWithAlgo(MATCHED_ALGO_FOR_PROFILE[profile].algo)}
+                    className="cursor-pointer rounded-md border border-[#e3c37f]/50 bg-[#d4b06a]/18 px-2 py-0.5 text-[11px] font-semibold text-[#f4e2b3] transition hover:bg-[#d4b06a]/30"
+                  >
+                    改用 {MATCHED_ALGO_FOR_PROFILE[profile].label} 分解此 N
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleSelectAlgo(algo)}
+                  className="cursor-pointer rounded-md border border-slate-700 bg-slate-900/90 px-2 py-0.5 text-[11px] text-slate-200 transition hover:border-[#d4b06a]/50 hover:text-[#f4e2b3]"
+                >
+                  载入当前算法适用样本
+                </button>
+              </div>
             </div>
           )}
         </div>

@@ -127,8 +127,8 @@ class ObservatoryHandler(BaseHTTPRequestHandler):
                     algorithm=str(body.get("algorithm", "rho")),
                     params=body.get("params") or {},
                     seed=int(body.get("seed", 42)),
-                    time_limit=float(body.get("time_limit", 4.0)),
-                    max_ops=int(body.get("max_ops", 350_000)),
+                    time_limit=min(10.0, max(0.2, float(body.get("time_limit", 4.0)))),
+                    max_ops=min(2_000_000, max(1000, int(body.get("max_ops", 1_500_000)))),
                     known_p=body.get("known_p"),
                     known_q=body.get("known_q"),
                 )
