@@ -493,15 +493,27 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
         ctx.fillStyle = palette.pColor;
         ctx.fill();
       }
-      // Start node & cycle entry node markers
+      // Start node (slate dot) & cycle entry junction μ (hollow diamond — distinct from blue Hare pointer y!)
       ctx.beginPath();
-      ctx.arc(tailEndX, tailEndY, 4, 0, Math.PI * 2);
+      ctx.arc(tailEndX, tailEndY, 3.8, 0, Math.PI * 2);
       ctx.fillStyle = '#94a3b8';
       ctx.fill();
-      ctx.beginPath();
-      ctx.arc(entryX, entryY, 5, 0, Math.PI * 2);
-      ctx.fillStyle = palette.qColor;
-      ctx.fill();
+
+      ctx.save();
+      ctx.translate(entryX, entryY);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = '#090b12';
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(-4, -4, 8, 8);
+      ctx.strokeRect(-4, -4, 8, 8);
+      ctx.restore();
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '10px system-ui';
+      ctx.textAlign = 'right';
+      ctx.fillText('入环点 μ', entryX - 10, entryY - 6);
+      ctx.textAlign = 'left';
     } else {
       // Regime 1: Small exact node-by-node ρ functional graph (mu + lam <= 480)
       for (let i = 0; i < total; i++) {
@@ -543,12 +555,24 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
         ctx.stroke();
       }
 
-      // Draw nodes
+      // Draw nodes (entry node μ rendered as distinct hollow diamond, never blue Hare color)
       const nodeR = total > 90 ? 2.2 : total > 40 ? 3.2 : 4.5;
       pts.forEach((pt, i) => {
+        if (i === mu) {
+          ctx.save();
+          ctx.translate(pt.x, pt.y);
+          ctx.rotate(Math.PI / 4);
+          ctx.fillStyle = '#090b12';
+          ctx.strokeStyle = '#e2e8f0';
+          ctx.lineWidth = 1.6;
+          ctx.fillRect(-4, -4, 8, 8);
+          ctx.strokeRect(-4, -4, 8, 8);
+          ctx.restore();
+          return;
+        }
         ctx.beginPath();
-        ctx.arc(pt.x, pt.y, i === mu ? nodeR + 1.5 : nodeR, 0, Math.PI * 2);
-        ctx.fillStyle = i === 0 ? '#94a3b8' : i === mu ? palette.qColor : pt.isCycle ? palette.pColor : '#57534e';
+        ctx.arc(pt.x, pt.y, nodeR, 0, Math.PI * 2);
+        ctx.fillStyle = i === 0 ? '#94a3b8' : pt.isCycle ? palette.pColor : '#57534e';
         ctx.fill();
       });
     }
@@ -725,10 +749,15 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
 
           {/* Live Algebraic State Inspector */}
           <div className="glass-panel flex-1 rounded-2xl p-3.5 text-xs">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="flex items-center gap-1.5 font-semibold text-slate-200">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5">
+              <span className="flex flex-wrap items-center gap-1.5 font-semibold text-slate-200">
                 <Sparkles className="h-3.5 w-3.5 text-cyan-400" />
-                当前迭代状态 (帧 {current?.step ?? 0} · 迭代 #{(current?.iter ?? 0).toLocaleString()})
+                <span>当前迭代状态 (帧 {current?.step ?? 0} · 迭代 #{(current?.iter ?? 0).toLocaleString()})</span>
+                {result.viz?.variant === 'Brent' && current?.r && (
+                  <span className="rounded bg-slate-900 px-1.5 py-0.5 font-mono-num text-[10px] font-normal text-slate-400 ring-1 ring-slate-800">
+                    窗口 r={Number(current.r).toLocaleString()} · {current.phase === 'advance' ? '锚点重置后推进 y' : current.phase === 'backtrack' ? '回溯定位' : '批量检测'}
+                  </span>
+                )}
               </span>
               {current?.g && current.g !== '1' && current.g !== result.n ? (
                 <span className="rounded-full bg-rose-500/20 px-2.5 py-0.5 font-mono-num font-bold text-rose-300 ring-1 ring-rose-500/40">
@@ -742,17 +771,20 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
             <div className="grid grid-cols-2 gap-2 font-mono-num">
               <div className="rounded-lg border border-slate-800/80 bg-slate-950/70 px-2.5 py-1.5">
                 <div className="text-[10px] text-slate-400">攻击者可见 x, y (mod N)</div>
-                <div className="mt-0.5 text-cyan-300">x = {truncateBigInt(current?.x, 14)}</div>
-                <div className="text-amber-300">y = {truncateBigInt(current?.y, 14)}</div>
+                <div className="mt-0.5" style={{ color: palette.pColor }}>x = {truncateBigInt(current?.x, 14)}</div>
+                <div style={{ color: palette.qColor }}>y = {truncateBigInt(current?.y, 14)}</div>
               </div>
               <div className={`rounded-lg border px-2.5 py-1.5 ${canXray ? 'border-cyan-500/30 bg-cyan-950/20' : 'border-slate-800/70 bg-slate-950/50 opacity-60'}`}>
                 <div className="text-[10px] text-cyan-300/80">CRT 隐藏投影 (mod p / mod q)</div>
                 {canXray && current?.crt ? (
                   <>
-                    <div className={`mt-0.5 ${current.crt.collided_p ? 'font-bold text-rose-300' : 'text-cyan-200'}`}>
+                    <div
+                      className={`mt-0.5 ${current.crt.collided_p ? 'font-bold' : ''}`}
+                      style={{ color: current.crt.collided_p ? palette.alertColor : palette.pColor }}
+                    >
                       mod p: {truncateBigInt(current.crt.xp, 7)} {current.crt.collided_p ? '≡' : '≠'} {truncateBigInt(current.crt.yp, 7)}
                     </div>
-                    <div className="text-amber-200/90">
+                    <div style={{ color: palette.qColor }}>
                       mod q: {truncateBigInt(current.crt.xq, 7)} {current.crt.collided_q ? '≡' : '≠'} {truncateBigInt(current.crt.yq, 7)}
                     </div>
                   </>

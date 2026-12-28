@@ -364,10 +364,12 @@ def _run_rho(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | None
                 while g == 1 and it < max_iters:
                     x = y
                     x_step = y_step
-                    for _ in range(r):
+                    for adv_i in range(1, r + 1):
+                        if it >= max_iters:
+                            break
                         y = f(y)
                         y_step += 1
-                        if it <= 64 and it % 2 == 0:
+                        if adv_i == 1 or adv_i % batch == 0 or adv_i == r or (it <= 64 and it % 2 == 0):
                             record_step({
                                 "step": 0,
                                 "iter": it,
