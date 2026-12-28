@@ -709,7 +709,7 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
             <div className="mb-2 flex items-center justify-between">
               <span className="flex items-center gap-1.5 font-semibold text-slate-200">
                 <Sparkles className="h-3.5 w-3.5 text-cyan-400" />
-                当前迭代状态 (Step {current?.step ?? 0})
+                当前迭代状态 (帧 {current?.step ?? 0} · 迭代 #{(current?.iter ?? 0).toLocaleString()})
               </span>
               {current?.g && current.g !== '1' && current.g !== result.n ? (
                 <span className="rounded-full bg-rose-500/20 px-2.5 py-0.5 font-mono-num font-bold text-rose-300 ring-1 ring-rose-500/40">

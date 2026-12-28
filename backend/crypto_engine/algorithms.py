@@ -212,6 +212,33 @@ def _run_fermat(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | N
     }
 
 
+def _merge_rho_samples(
+    samples: list[dict[str, Any]],
+    tail_buf: list[dict[str, Any]],
+    limit: int = 360,
+) -> list[dict[str, Any]]:
+    """Combine uniformly downsampled full-run frames with the final approach tail, re-indexing step 1..K."""
+    by_iter: dict[tuple[int, int, str], dict[str, Any]] = {}
+    for rec in samples:
+        by_iter[(rec["iter"], rec.get("y_iter", rec["iter"]), rec["phase"])] = rec
+    for rec in tail_buf:
+        by_iter[(rec["iter"], rec.get("y_iter", rec["iter"]), rec["phase"])] = rec
+    merged = sorted(by_iter.values(), key=lambda r: (r["iter"], r.get("y_iter", r["iter"])))
+    if len(merged) > limit:
+        # Keep head + evenly spaced middle + intact final 32 frames approaching collision
+        tail_keep = min(32, len(merged) // 3)
+        head_pool = merged[:-tail_keep]
+        target_head = max(1, limit - tail_keep)
+        if len(head_pool) > target_head:
+            picked = [head_pool[int(i * (len(head_pool) - 1) / max(1, target_head - 1))] for i in range(target_head)]
+        else:
+            picked = head_pool
+        merged = picked + merged[-tail_keep:]
+    for idx, rec in enumerate(merged, start=1):
+        rec["step"] = idx
+    return merged
+
+
 # ---------------------------------------------------------------------------
 # 3. Pollard's Rho (Floyd & Brent)
 # ---------------------------------------------------------------------------
@@ -229,6 +256,7 @@ def _run_rho(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | None
     winning_steps: list[dict[str, Any]] = []
     last_steps: list[dict[str, Any]] = []
     active_steps: list[dict[str, Any]] = []
+    active_tail: list[dict[str, Any]] = []
     found: int | None = None
     winning_attempt = 1
 
@@ -240,9 +268,29 @@ def _run_rho(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | None
                 c = 1
             it = 0
             steps: list[dict[str, Any]] = []
+            tail_buf: list[dict[str, Any]] = []
             active_steps = steps
+            active_tail = tail_buf
+            stride = 1
+            sample_tick = 0
             raw_x_seq: list[int] = [y0]
             attempts_meta.append({"attempt": attempt, "c": str(c), "seed_point": str(y0)})
+
+            def record_step(rec: dict[str, Any], force: bool = False) -> None:
+                nonlocal stride, sample_tick
+                sample_tick += 1
+                if force or sample_tick % stride == 0:
+                    steps.append(rec)
+                    if len(steps) >= 640:
+                        # Halve uniformly so samples span the entire trajectory from iter 1 to end
+                        kept = steps[::2]
+                        if kept[-1] is not steps[-1]:
+                            kept.append(steps[-1])
+                        steps[:] = kept
+                        stride *= 2
+                tail_buf.append(rec)
+                if len(tail_buf) > 36:
+                    tail_buf.pop(0)
 
             def f(val: int) -> int:
                 nonlocal it
@@ -264,29 +312,28 @@ def _run_rho(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | None
                     y_step += 2
                     diff = abs(meter.sub(x, y))
                     g = meter.gcd(diff)
-                    if len(steps) < 360 or g != 1:
-                        steps.append({
-                            "step": len(steps) + 1,
-                            "iter": it,
-                            "x_iter": x_step,
-                            "y_iter": y_step,
-                            "attempt": attempt,
-                            "phase": "floyd",
-                            "x": str(x),
-                            "y": str(y),
-                            "x_norm": round(ratio_float(x, n), 6),
-                            "y_norm": round(ratio_float(y, n), 6),
-                            "g": str(g),
-                            "op_id": meter.total_ops,
-                        })
+                    record_step({
+                        "step": 0,
+                        "iter": it,
+                        "x_iter": x_step,
+                        "y_iter": y_step,
+                        "attempt": attempt,
+                        "phase": "floyd",
+                        "x": str(x),
+                        "y": str(y),
+                        "x_norm": round(ratio_float(x, n), 6),
+                        "y_norm": round(ratio_float(y, n), 6),
+                        "g": str(g),
+                        "op_id": meter.total_ops,
+                    }, force=(g != 1))
                     if 1 < g < n:
                         found = g
                         winning_attempt = attempt
-                        winning_steps = steps
+                        winning_steps = _merge_rho_samples(steps, tail_buf)
                         break
                     if g == n:
                         break
-                last_steps = steps
+                last_steps = _merge_rho_samples(steps, tail_buf)
                 if found:
                     break
             else:
@@ -301,9 +348,9 @@ def _run_rho(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | None
                     for _ in range(r):
                         y = f(y)
                         y_step += 1
-                        if len(steps) < 160 and it <= 120:
-                            steps.append({
-                                "step": len(steps) + 1,
+                        if it <= 64 and it % 2 == 0:
+                            record_step({
+                                "step": 0,
                                 "iter": it,
                                 "x_iter": x_step,
                                 "y_iter": y_step,
@@ -329,23 +376,35 @@ def _run_rho(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | None
                             diff = abs(meter.sub(x, y))
                             prod = meter.mulmod(prod, diff)
                         g = meter.gcd(prod)
-                        if len(steps) < 380 or g != 1:
-                            steps.append({
-                                "step": len(steps) + 1,
-                                "iter": it,
-                                "x_iter": x_step,
-                                "y_iter": y_step,
-                                "attempt": attempt,
-                                "phase": "batch",
-                                "r": r,
-                                "batch": blk,
-                                "x": str(x),
-                                "y": str(y),
-                                "x_norm": round(ratio_float(x, n), 6),
-                                "y_norm": round(ratio_float(y, n), 6),
-                                "g": str(g),
-                                "op_id": meter.total_ops,
-                            })
+                        if 1 < g < n:
+                            # Locate the exact step inside this <=16-step batch where gcd(|x - y_k|, n) hits
+                            y_exact = ys
+                            y_exact_step = ys_step
+                            for _ in range(blk):
+                                y_exact = (y_exact * y_exact + c) % n
+                                y_exact_step += 1
+                                g_step = math.gcd(abs(x - y_exact), n)
+                                if 1 < g_step < n:
+                                    y = y_exact
+                                    y_step = y_exact_step
+                                    g = g_step
+                                    break
+                        record_step({
+                            "step": 0,
+                            "iter": it,
+                            "x_iter": x_step,
+                            "y_iter": y_step,
+                            "attempt": attempt,
+                            "phase": "batch",
+                            "r": r,
+                            "batch": blk,
+                            "x": str(x),
+                            "y": str(y),
+                            "x_norm": round(ratio_float(x, n), 6),
+                            "y_norm": round(ratio_float(y, n), 6),
+                            "g": str(g),
+                            "op_id": meter.total_ops,
+                        }, force=(g != 1))
                         k += blk
                     r *= 2
                 if g == n:
@@ -353,8 +412,8 @@ def _run_rho(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | None
                         ys = f(ys)
                         ys_step += 1
                         g = meter.gcd(abs(meter.sub(x, ys)))
-                        steps.append({
-                            "step": len(steps) + 1,
+                        record_step({
+                            "step": 0,
                             "iter": it,
                             "x_iter": x_step,
                             "y_iter": ys_step,
@@ -367,17 +426,17 @@ def _run_rho(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | None
                             "y_norm": round(ratio_float(ys, n), 6),
                             "g": str(g),
                             "op_id": meter.total_ops,
-                        })
+                        }, force=True)
                         if g > 1:
                             break
-                last_steps = steps
+                last_steps = _merge_rho_samples(steps, tail_buf)
                 if 1 < g < n:
                     found = g
                     winning_attempt = attempt
-                    winning_steps = steps
+                    winning_steps = last_steps
                     break
     except BudgetExceeded as exc:
-        chosen_steps = winning_steps or active_steps or last_steps
+        chosen_steps = winning_steps or _merge_rho_samples(active_steps, active_tail) or last_steps
         chosen_meta = attempts_meta[-1] if attempts_meta else {"attempt": 1, "c": "1", "seed_point": "2"}
         setattr(exc, "partial_viz", {
             "variant": "Brent" if use_brent else "Floyd",
