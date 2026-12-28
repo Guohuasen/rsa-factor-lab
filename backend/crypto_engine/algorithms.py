@@ -89,27 +89,37 @@ def _run_trial(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | No
     it = 0
     tail_buf: list[dict[str, Any]] = []
     found: int | None = None
-    while d <= bound:
-        rem = meter.mod(n, d)
-        it += 1
-        rec = {
-            "step": it,
-            "divisor": str(d),
-            "remainder": str(rem),
-            "norm_rem": round(rem / d, 5) if d > 0 else 0.0,
-            "hit": rem == 0,
-            "op_id": meter.total_ops,
-        }
-        if it <= 120 or it % 32 == 0:
-            if len(steps) < 320:
+    try:
+        while d <= bound:
+            rem = meter.mod(n, d)
+            it += 1
+            rec = {
+                "step": it,
+                "divisor": str(d),
+                "remainder": str(rem),
+                "norm_rem": round(rem / d, 5) if d > 0 else 0.0,
+                "hit": rem == 0,
+                "op_id": meter.total_ops,
+            }
+            if it <= 120 or it % 32 == 0:
+                if len(steps) < 320:
+                    steps.append(rec)
+            tail_buf.append(rec)
+            if len(tail_buf) > 40:
+                tail_buf.pop(0)
+            if rem == 0:
+                found = d
+                break
+            d = meter.add(d, 2)
+    except BudgetExceeded as exc:
+        seen = {s["step"] for s in steps}
+        for rec in tail_buf:
+            if rec["step"] not in seen:
                 steps.append(rec)
-        tail_buf.append(rec)
-        if len(tail_buf) > 40:
-            tail_buf.pop(0)
-        if rem == 0:
-            found = d
-            break
-        d = meter.add(d, 2)
+                seen.add(rec["step"])
+        steps.sort(key=lambda s: s["step"])
+        setattr(exc, "partial_viz", {"steps": steps, "total_iterations": it, "sqrt_n": str(bound)})
+        raise
 
     # Merge tail window cleanly without duplicates
     seen = {s["step"] for s in steps}
@@ -135,39 +145,56 @@ def _run_fermat(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | N
     tail_buf: list[dict[str, Any]] = []
     found: int | None = None
     it = 0
-    while True:
-        delta = meter.sub(meter.sqr(a), n)
-        b = meter.isqrt(delta)
-        b_sq = meter.sqr(b)
-        is_sq = b_sq == delta
-        residual = delta - b_sq
-        # Fractional part of sqrt(delta) shows how close delta is to a perfect square
-        frac = (residual / max(1, 2 * b + 1)) if delta > 0 else 0.0
-        rec = {
-            "step": it,
-            "a": str(a),
-            "a_offset": it,
-            "delta": str(delta),
-            "b": str(b),
-            "residual": str(residual),
-            "sqrt_frac": round(min(1.0, max(0.0, frac)), 5),
-            "is_square": is_sq,
-            "op_id": meter.total_ops,
-        }
-        if it < 120 or it % 16 == 0 or is_sq:
-            if len(steps) < 320 or is_sq:
+    try:
+        while True:
+            delta = meter.sub(meter.sqr(a), n)
+            b = meter.isqrt(delta)
+            b_sq = meter.sqr(b)
+            is_sq = b_sq == delta
+            residual = delta - b_sq
+            # Fractional part of sqrt(delta) shows how close delta is to a perfect square
+            frac = (residual / max(1, 2 * b + 1)) if delta > 0 else 0.0
+            rec = {
+                "step": it,
+                "a": str(a),
+                "a_offset": it,
+                "delta": str(delta),
+                "b": str(b),
+                "residual": str(residual),
+                "sqrt_frac": round(min(1.0, max(0.0, frac)), 5),
+                "is_square": is_sq,
+                "op_id": meter.total_ops,
+            }
+            if it < 120 or it % 16 == 0 or is_sq:
+                if len(steps) < 320 or is_sq:
+                    steps.append(rec)
+            tail_buf.append(rec)
+            if len(tail_buf) > 40:
+                tail_buf.pop(0)
+            if is_sq:
+                p_cand = meter.sub(a, b)
+                if 1 < p_cand < n:
+                    found = p_cand
+                break
+            a = meter.add(a, 1)
+            it += 1
+            meter.check()
+    except BudgetExceeded as exc:
+        seen = {s["step"] for s in steps}
+        for rec in tail_buf:
+            if rec["step"] not in seen:
                 steps.append(rec)
-        tail_buf.append(rec)
-        if len(tail_buf) > 40:
-            tail_buf.pop(0)
-        if is_sq:
-            p_cand = meter.sub(a, b)
-            if 1 < p_cand < n:
-                found = p_cand
-            break
-        a = meter.add(a, 1)
-        it += 1
-        meter.check()
+                seen.add(rec["step"])
+        steps.sort(key=lambda s: s["step"])
+        final_step = steps[-1] if steps else None
+        setattr(exc, "partial_viz", {
+            "sqrt_n": str(a0),
+            "steps": steps,
+            "total_iterations": it + 1,
+            "final_a": final_step["a"] if final_step else str(a),
+            "final_b": final_step["b"] if final_step else "0",
+        })
+        raise
 
     seen = {s["step"] for s in steps}
     for rec in tail_buf:
@@ -201,97 +228,44 @@ def _run_rho(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | None
     attempts_meta: list[dict[str, Any]] = []
     winning_steps: list[dict[str, Any]] = []
     last_steps: list[dict[str, Any]] = []
+    active_steps: list[dict[str, Any]] = []
     found: int | None = None
     winning_attempt = 1
 
-    for attempt in range(1, retries + 1):
-        y0 = meter.rng.randrange(1, n)
-        c = meter.rng.randrange(1, n)
-        if c == n - 2:
-            c = 1
-        it = 0
-        steps: list[dict[str, Any]] = []
-        raw_x_seq: list[int] = [y0]
-        attempts_meta.append({"attempt": attempt, "c": str(c), "seed_point": str(y0)})
+    try:
+        for attempt in range(1, retries + 1):
+            y0 = meter.rng.randrange(1, n)
+            c = meter.rng.randrange(1, n)
+            if c == n - 2:
+                c = 1
+            it = 0
+            steps: list[dict[str, Any]] = []
+            active_steps = steps
+            raw_x_seq: list[int] = [y0]
+            attempts_meta.append({"attempt": attempt, "c": str(c), "seed_point": str(y0)})
 
-        def f(val: int) -> int:
-            nonlocal it
-            it += 1
-            nxt = meter.mod(meter.add(meter.sqrmod(val), c))
-            if len(raw_x_seq) < 420:
-                raw_x_seq.append(nxt)
-            return nxt
+            def f(val: int) -> int:
+                nonlocal it
+                it += 1
+                nxt = meter.mod(meter.add(meter.sqrmod(val), c))
+                if len(raw_x_seq) < 420:
+                    raw_x_seq.append(nxt)
+                return nxt
 
-        if not use_brent:
-            x = y0
-            y = y0
-            while it < max_iters:
-                x = f(x)
-                y = f(f(y))
-                diff = abs(meter.sub(x, y))
-                g = meter.gcd(diff)
-                if len(steps) < 360 or g != 1:
-                    steps.append({
-                        "step": len(steps) + 1,
-                        "iter": it,
-                        "attempt": attempt,
-                        "phase": "floyd",
-                        "x": str(x),
-                        "y": str(y),
-                        "x_norm": round(ratio_float(x, n), 6),
-                        "y_norm": round(ratio_float(y, n), 6),
-                        "g": str(g),
-                        "op_id": meter.total_ops,
-                    })
-                if 1 < g < n:
-                    found = g
-                    winning_attempt = attempt
-                    winning_steps = steps
-                    break
-                if g == n:
-                    break
-            last_steps = steps
-            if found:
-                break
-        else:
-            r, g = 1, 1
-            x = ys = y = y0
-            while g == 1 and it < max_iters:
-                x = y
-                for _ in range(r):
-                    y = f(y)
-                    if len(steps) < 160 and it <= 120:
+            if not use_brent:
+                x = y0
+                y = y0
+                while it < max_iters:
+                    x = f(x)
+                    y = f(f(y))
+                    diff = abs(meter.sub(x, y))
+                    g = meter.gcd(diff)
+                    if len(steps) < 360 or g != 1:
                         steps.append({
                             "step": len(steps) + 1,
                             "iter": it,
                             "attempt": attempt,
-                            "phase": "advance",
-                            "r": r,
-                            "x": str(x),
-                            "y": str(y),
-                            "x_norm": round(ratio_float(x, n), 6),
-                            "y_norm": round(ratio_float(y, n), 6),
-                            "g": "1",
-                            "op_id": meter.total_ops,
-                        })
-                k = 0
-                while k < r and g == 1 and it < max_iters:
-                    ys = y
-                    prod = 1
-                    blk = min(batch, r - k)
-                    for _ in range(blk):
-                        y = f(y)
-                        diff = abs(meter.sub(x, y))
-                        prod = meter.mulmod(prod, diff)
-                    g = meter.gcd(prod)
-                    if len(steps) < 380 or g != 1:
-                        steps.append({
-                            "step": len(steps) + 1,
-                            "iter": it,
-                            "attempt": attempt,
-                            "phase": "batch",
-                            "r": r,
-                            "batch": blk,
+                            "phase": "floyd",
                             "x": str(x),
                             "y": str(y),
                             "x_norm": round(ratio_float(x, n), 6),
@@ -299,33 +273,100 @@ def _run_rho(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | None
                             "g": str(g),
                             "op_id": meter.total_ops,
                         })
-                    k += blk
-                r *= 2
-            if g == n:
-                while it < max_iters:
-                    ys = f(ys)
-                    g = meter.gcd(abs(meter.sub(x, ys)))
-                    steps.append({
-                        "step": len(steps) + 1,
-                        "iter": it,
-                        "attempt": attempt,
-                        "phase": "backtrack",
-                        "r": r,
-                        "x": str(x),
-                        "y": str(ys),
-                        "x_norm": round(ratio_float(x, n), 6),
-                        "y_norm": round(ratio_float(ys, n), 6),
-                        "g": str(g),
-                        "op_id": meter.total_ops,
-                    })
-                    if g > 1:
+                    if 1 < g < n:
+                        found = g
+                        winning_attempt = attempt
+                        winning_steps = steps
                         break
-            last_steps = steps
-            if 1 < g < n:
-                found = g
-                winning_attempt = attempt
-                winning_steps = steps
-                break
+                    if g == n:
+                        break
+                last_steps = steps
+                if found:
+                    break
+            else:
+                r, g = 1, 1
+                x = ys = y = y0
+                while g == 1 and it < max_iters:
+                    x = y
+                    for _ in range(r):
+                        y = f(y)
+                        if len(steps) < 160 and it <= 120:
+                            steps.append({
+                                "step": len(steps) + 1,
+                                "iter": it,
+                                "attempt": attempt,
+                                "phase": "advance",
+                                "r": r,
+                                "x": str(x),
+                                "y": str(y),
+                                "x_norm": round(ratio_float(x, n), 6),
+                                "y_norm": round(ratio_float(y, n), 6),
+                                "g": "1",
+                                "op_id": meter.total_ops,
+                            })
+                    k = 0
+                    while k < r and g == 1 and it < max_iters:
+                        ys = y
+                        prod = 1
+                        blk = min(batch, r - k)
+                        for _ in range(blk):
+                            y = f(y)
+                            diff = abs(meter.sub(x, y))
+                            prod = meter.mulmod(prod, diff)
+                        g = meter.gcd(prod)
+                        if len(steps) < 380 or g != 1:
+                            steps.append({
+                                "step": len(steps) + 1,
+                                "iter": it,
+                                "attempt": attempt,
+                                "phase": "batch",
+                                "r": r,
+                                "batch": blk,
+                                "x": str(x),
+                                "y": str(y),
+                                "x_norm": round(ratio_float(x, n), 6),
+                                "y_norm": round(ratio_float(y, n), 6),
+                                "g": str(g),
+                                "op_id": meter.total_ops,
+                            })
+                        k += blk
+                    r *= 2
+                if g == n:
+                    while it < max_iters:
+                        ys = f(ys)
+                        g = meter.gcd(abs(meter.sub(x, ys)))
+                        steps.append({
+                            "step": len(steps) + 1,
+                            "iter": it,
+                            "attempt": attempt,
+                            "phase": "backtrack",
+                            "r": r,
+                            "x": str(x),
+                            "y": str(ys),
+                            "x_norm": round(ratio_float(x, n), 6),
+                            "y_norm": round(ratio_float(ys, n), 6),
+                            "g": str(g),
+                            "op_id": meter.total_ops,
+                        })
+                        if g > 1:
+                            break
+                last_steps = steps
+                if 1 < g < n:
+                    found = g
+                    winning_attempt = attempt
+                    winning_steps = steps
+                    break
+    except BudgetExceeded as exc:
+        chosen_steps = winning_steps or active_steps or last_steps
+        chosen_meta = attempts_meta[-1] if attempts_meta else {"attempt": 1, "c": "1", "seed_point": "2"}
+        setattr(exc, "partial_viz", {
+            "variant": "Brent" if use_brent else "Floyd",
+            "batch": batch,
+            "attempts": attempts_meta,
+            "active_attempt": chosen_meta,
+            "steps": chosen_steps,
+        })
+        raise
 
     chosen_steps = winning_steps if winning_steps else last_steps
     chosen_meta = attempts_meta[winning_attempt - 1] if attempts_meta else {"attempt": 1, "c": "1", "seed_point": "2"}
@@ -428,51 +469,57 @@ def _run_pminus1(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | 
     retries = _param(params, "retries", 4, 1, 20)
     pp_list = list(_prime_powers(bound))
     steps: list[dict[str, Any]] = []
+    active_attempt_steps: list[dict[str, Any]] = []
     found: int | None = None
 
-    for attempt in range(1, retries + 1):
-        base = 2 if attempt == 1 else meter.rng.randrange(2, n)
-        g = meter.gcd(base)
-        if 1 < g < n:
-            return g, {"B1": bound, "steps": steps}
-        val = base % n
-        steps_attempt: list[dict[str, Any]] = [{
-            "step": 0,
-            "attempt": attempt,
-            "base": str(base),
-            "prime": 1,
-            "power": 1,
-            "value": str(val),
-            "val_norm": round(ratio_float(val, n), 6),
-            "g": "1",
-            "op_id": meter.total_ops,
-        }]
-        for idx, (pr, pw) in enumerate(pp_list, start=1):
-            val = meter.powmod(val, pw)
-            g = meter.gcd(meter.sub(val, 1))
-            if idx <= 90 or idx % 4 == 0 or g != 1:
-                steps_attempt.append({
-                    "step": idx,
-                    "attempt": attempt,
-                    "base": str(base),
-                    "prime": pr,
-                    "power": pw,
-                    "value": str(val),
-                    "val_norm": round(ratio_float(val, n), 6),
-                    "g": str(g),
-                    "op_id": meter.total_ops,
-                })
+    try:
+        for attempt in range(1, retries + 1):
+            base = 2 if attempt == 1 else meter.rng.randrange(2, n)
+            g = meter.gcd(base)
             if 1 < g < n:
-                found = g
-                steps = steps_attempt
+                return g, {"B1": bound, "steps": steps}
+            val = base % n
+            steps_attempt: list[dict[str, Any]] = [{
+                "step": 0,
+                "attempt": attempt,
+                "base": str(base),
+                "prime": 1,
+                "power": 1,
+                "value": str(val),
+                "val_norm": round(ratio_float(val, n), 6),
+                "g": "1",
+                "op_id": meter.total_ops,
+            }]
+            active_attempt_steps = steps_attempt
+            for idx, (pr, pw) in enumerate(pp_list, start=1):
+                val = meter.powmod(val, pw)
+                g = meter.gcd(meter.sub(val, 1))
+                if idx <= 90 or idx % 4 == 0 or g != 1:
+                    steps_attempt.append({
+                        "step": idx,
+                        "attempt": attempt,
+                        "base": str(base),
+                        "prime": pr,
+                        "power": pw,
+                        "value": str(val),
+                        "val_norm": round(ratio_float(val, n), 6),
+                        "g": str(g),
+                        "op_id": meter.total_ops,
+                    })
+                if 1 < g < n:
+                    found = g
+                    steps = steps_attempt
+                    break
+                if g == n:
+                    steps = steps_attempt
+                    break
+                meter.check()
+            if found:
                 break
-            if g == n:
-                steps = steps_attempt
-                break
-            meter.check()
-        if found:
-            break
-        steps = steps_attempt
+            steps = steps_attempt
+    except BudgetExceeded as exc:
+        setattr(exc, "partial_viz", {"B1": bound, "prime_count": len(pp_list), "steps": active_attempt_steps or steps})
+        raise
 
     return found, {"B1": bound, "prime_count": len(pp_list), "steps": steps}
 
@@ -547,56 +594,62 @@ def _run_pplus1(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | N
     retries = _param(params, "retries", 6, 1, 25)
     pp_list = list(_prime_powers(bound))
     steps: list[dict[str, Any]] = []
+    active_attempt_steps: list[dict[str, Any]] = []
     attempts_meta: list[dict[str, Any]] = []
     found: int | None = None
 
-    for attempt in range(1, retries + 1):
-        seed_p = 3 + 2 * (attempt - 1) if attempt <= 3 else meter.rng.randrange(3, max(5, n))
-        disc = meter.sub(meter.sqr(seed_p), 4)
-        g = meter.gcd(disc)
-        attempts_meta.append({"attempt": attempt, "P": str(seed_p)})
-        if 1 < g < n:
-            return g, {"B1": bound, "attempts": attempts_meta, "steps": steps}
-        if g == n:
-            continue
-        val = seed_p % n
-        steps_attempt: list[dict[str, Any]] = [{
-            "step": 0,
-            "attempt": attempt,
-            "P": str(seed_p),
-            "prime": 1,
-            "power": 1,
-            "value": str(val),
-            "val_norm": round(ratio_float(val, n), 6),
-            "g": "1",
-            "op_id": meter.total_ops,
-        }]
-        for idx, (pr, pw) in enumerate(pp_list, start=1):
-            val = _lucas_v(meter, val, pw)
-            g = meter.gcd(meter.sub(val, 2))
-            if idx <= 90 or idx % 4 == 0 or g != 1:
-                steps_attempt.append({
-                    "step": idx,
-                    "attempt": attempt,
-                    "P": str(seed_p),
-                    "prime": pr,
-                    "power": pw,
-                    "value": str(val),
-                    "val_norm": round(ratio_float(val, n), 6),
-                    "g": str(g),
-                    "op_id": meter.total_ops,
-                })
+    try:
+        for attempt in range(1, retries + 1):
+            seed_p = 3 + 2 * (attempt - 1) if attempt <= 3 else meter.rng.randrange(3, max(5, n))
+            disc = meter.sub(meter.sqr(seed_p), 4)
+            g = meter.gcd(disc)
+            attempts_meta.append({"attempt": attempt, "P": str(seed_p)})
             if 1 < g < n:
-                found = g
-                steps = steps_attempt
-                break
+                return g, {"B1": bound, "attempts": attempts_meta, "steps": steps}
             if g == n:
-                steps = steps_attempt
+                continue
+            val = seed_p % n
+            steps_attempt: list[dict[str, Any]] = [{
+                "step": 0,
+                "attempt": attempt,
+                "P": str(seed_p),
+                "prime": 1,
+                "power": 1,
+                "value": str(val),
+                "val_norm": round(ratio_float(val, n), 6),
+                "g": "1",
+                "op_id": meter.total_ops,
+            }]
+            active_attempt_steps = steps_attempt
+            for idx, (pr, pw) in enumerate(pp_list, start=1):
+                val = _lucas_v(meter, val, pw)
+                g = meter.gcd(meter.sub(val, 2))
+                if idx <= 90 or idx % 4 == 0 or g != 1:
+                    steps_attempt.append({
+                        "step": idx,
+                        "attempt": attempt,
+                        "P": str(seed_p),
+                        "prime": pr,
+                        "power": pw,
+                        "value": str(val),
+                        "val_norm": round(ratio_float(val, n), 6),
+                        "g": str(g),
+                        "op_id": meter.total_ops,
+                    })
+                if 1 < g < n:
+                    found = g
+                    steps = steps_attempt
+                    break
+                if g == n:
+                    steps = steps_attempt
+                    break
+                meter.check()
+            if found:
                 break
-            meter.check()
-        if found:
-            break
-        steps = steps_attempt
+            steps = steps_attempt
+    except BudgetExceeded as exc:
+        setattr(exc, "partial_viz", {"B1": bound, "attempts": attempts_meta, "steps": active_attempt_steps or steps})
+        raise
 
     return found, {"B1": bound, "attempts": attempts_meta, "steps": steps}
 
@@ -718,104 +771,121 @@ def _run_ecm(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | None
     max_curves = _param(params, "curves", 24, 1, 150)
     pp_list = list(_prime_powers(bound))
     curves_log: list[dict[str, Any]] = []
+    current_curve: dict[str, Any] | None = None
     found: int | None = None
 
-    for cid in range(1, max_curves + 1):
-        meter.check()
-        x0 = meter.rng.randrange(1, n)
-        y0 = meter.rng.randrange(1, n)
-        a = meter.rng.randrange(1, n)
-        b = meter.mod(meter.sub(meter.sub(meter.sqrmod(y0), meter.mulmod(meter.sqrmod(x0), x0)), meter.mulmod(a, x0)))
-        disc = meter.add(meter.mul(4, meter.mul(meter.sqr(a), a)), meter.mul(27, meter.sqr(b)))
-        g = meter.gcd(disc)
-        c_entry: dict[str, Any] = {
-            "curve": cid,
-            "a": str(a),
-            "b": str(b),
-            "x0": str(x0),
-            "y0": str(y0),
-            "status": "running",
-            "factor": None,
-            "fail_denom": None,
-            "fail_prime": None,
-            "steps": [{
-                "step": 0,
-                "prime": 1,
-                "power": 1,
-                "x": str(x0),
-                "y": str(y0),
-                "x_norm": round(ratio_float(x0, n), 6),
-                "y_norm": round(ratio_float(y0, n), 6),
-                "infinity": False,
-                "fracture": False,
-                "op_id": meter.total_ops,
-            }],
-        }
-        if 1 < g < n:
-            c_entry["status"] = "factor_discriminant"
-            c_entry["factor"] = str(g)
-            curves_log.append(c_entry)
-            found = g
-            break
-        if g == n:
-            c_entry["status"] = "singular"
-            curves_log.append(c_entry)
-            continue
+    try:
+        for cid in range(1, max_curves + 1):
+            meter.check()
+            x0 = meter.rng.randrange(1, n)
+            y0 = meter.rng.randrange(1, n)
+            a = meter.rng.randrange(1, n)
+            b = meter.mod(meter.sub(meter.sub(meter.sqrmod(y0), meter.mulmod(meter.sqrmod(x0), x0)), meter.mulmod(a, x0)))
+            disc = meter.add(meter.mul(4, meter.mul(meter.sqr(a), a)), meter.mul(27, meter.sqr(b)))
+            g = meter.gcd(disc)
+            c_entry: dict[str, Any] = {
+                "curve": cid,
+                "a": str(a),
+                "b": str(b),
+                "x0": str(x0),
+                "y0": str(y0),
+                "status": "running",
+                "factor": None,
+                "fail_denom": None,
+                "fail_prime": None,
+                "steps": [{
+                    "step": 0,
+                    "prime": 1,
+                    "power": 1,
+                    "x": str(x0),
+                    "y": str(y0),
+                    "x_norm": round(ratio_float(x0, n), 6),
+                    "y_norm": round(ratio_float(y0, n), 6),
+                    "infinity": False,
+                    "fracture": False,
+                    "op_id": meter.total_ops,
+                }],
+            }
+            current_curve = c_entry
+            if 1 < g < n:
+                c_entry["status"] = "factor_discriminant"
+                c_entry["factor"] = str(g)
+                curves_log.append(c_entry)
+                current_curve = None
+                found = g
+                break
+            if g == n:
+                c_entry["status"] = "singular"
+                curves_log.append(c_entry)
+                current_curve = None
+                continue
 
-        pt = (x0, y0)
-        last_p, last_pw = 1, 1
-        try:
-            for idx, (pr, pw) in enumerate(pp_list, start=1):
-                last_p, last_pw = pr, pw
-                pt = _ec_mul(meter, pt, pw, a)
-                if len(c_entry["steps"]) < 90 or pt is None:
-                    c_entry["steps"].append({
-                        "step": idx,
-                        "prime": pr,
-                        "power": pw,
-                        "x": str(pt[0]) if pt else None,
-                        "y": str(pt[1]) if pt else None,
-                        "x_norm": round(ratio_float(pt[0], n), 6) if pt else None,
-                        "y_norm": round(ratio_float(pt[1], n), 6) if pt else None,
-                        "infinity": pt is None,
-                        "fracture": False,
-                        "op_id": meter.total_ops,
-                    })
-                if pt is None:
-                    c_entry["status"] = "infinity_mod_n"
-                    break
-            else:
-                c_entry["status"] = "exhausted"
-        except _CurveFactor as cf:
-            c_entry["status"] = "factor_found"
-            c_entry["factor"] = str(cf.factor)
-            c_entry["fail_denom"] = str(cf.denom)
-            c_entry["fail_prime"] = last_p
-            c_entry["steps"].append({
-                "step": len(c_entry["steps"]),
-                "prime": last_p,
-                "power": last_pw,
-                "x": None,
-                "y": None,
-                "x_norm": None,
-                "y_norm": None,
-                "infinity": False,
-                "fracture": True,
-                "fail_denom": str(cf.denom),
-                "factor": str(cf.factor),
-                "op_id": meter.total_ops,
-            })
-            curves_log.append(c_entry)
-            found = cf.factor
-            break
-        except _CurveFail:
-            c_entry["status"] = "denom_zero_mod_n"
-            c_entry["fail_prime"] = last_p
+            pt = (x0, y0)
+            last_p, last_pw = 1, 1
+            try:
+                for idx, (pr, pw) in enumerate(pp_list, start=1):
+                    last_p, last_pw = pr, pw
+                    pt = _ec_mul(meter, pt, pw, a)
+                    if len(c_entry["steps"]) < 90 or pt is None:
+                        c_entry["steps"].append({
+                            "step": idx,
+                            "prime": pr,
+                            "power": pw,
+                            "x": str(pt[0]) if pt else None,
+                            "y": str(pt[1]) if pt else None,
+                            "x_norm": round(ratio_float(pt[0], n), 6) if pt else None,
+                            "y_norm": round(ratio_float(pt[1], n), 6) if pt else None,
+                            "infinity": pt is None,
+                            "fracture": False,
+                            "op_id": meter.total_ops,
+                        })
+                    if pt is None:
+                        c_entry["status"] = "infinity_mod_n"
+                        break
+                else:
+                    c_entry["status"] = "exhausted"
+            except _CurveFactor as cf:
+                c_entry["status"] = "factor_found"
+                c_entry["factor"] = str(cf.factor)
+                c_entry["fail_denom"] = str(cf.denom)
+                c_entry["fail_prime"] = last_p
+                c_entry["steps"].append({
+                    "step": len(c_entry["steps"]),
+                    "prime": last_p,
+                    "power": last_pw,
+                    "x": None,
+                    "y": None,
+                    "x_norm": None,
+                    "y_norm": None,
+                    "infinity": False,
+                    "fracture": True,
+                    "fail_denom": str(cf.denom),
+                    "factor": str(cf.factor),
+                    "op_id": meter.total_ops,
+                })
+                curves_log.append(c_entry)
+                current_curve = None
+                found = cf.factor
+                break
+            except _CurveFail:
+                c_entry["status"] = "denom_zero_mod_n"
+                c_entry["fail_prime"] = last_p
 
-        # Keep full step list for recent curves and winning curve to keep payload snappy
-        if len(curves_log) >= 8:
-            c_entry["steps"] = c_entry["steps"][:12] + c_entry["steps"][-4:]
-        curves_log.append(c_entry)
+            # Keep full step list for recent curves and winning curve to keep payload snappy
+            if len(curves_log) >= 8:
+                c_entry["steps"] = c_entry["steps"][:12] + c_entry["steps"][-4:]
+            curves_log.append(c_entry)
+            current_curve = None
+    except BudgetExceeded as exc:
+        if current_curve is not None:
+            current_curve["status"] = exc.reason
+            curves_log.append(current_curve)
+        setattr(exc, "partial_viz", {
+            "B1": bound,
+            "curves_tried": len(curves_log),
+            "curves": curves_log,
+        })
+        raise
 
     return found, {
         "B1": bound,
@@ -1055,156 +1125,194 @@ def _run_qs(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | None,
     start = root + 1
     found: int | None = None
     blocks_scanned = 0
+    partial_blk_ctx: tuple[int, int, list[int], list[int], list[int], list[list[dict[str, Any]]] | None] | None = None
 
-    for blk in range(max_blocks):
-        meter.check()
-        blocks_scanned += 1
-        xs = list(range(start, start + interval))
-        q_vals = [meter.sub(meter.sqr(x), n) for x in xs]
-        rems = list(q_vals)
-        exps = [[0] * len(bases) for _ in xs]
-        hit_logs: list[list[dict[str, Any]]] | None = [[] for _ in xs] if (blk == 0 or best_snapshot_smooth < 3) else None
-
-        for col, pr in enumerate(bases):
+    try:
+        for blk in range(max_blocks):
             meter.check()
-            log_p = round(math.log2(pr), 3)
-            for rr in roots_map[pr]:
-                offset = (rr - start) % pr
-                for i in range(offset, interval, pr):
-                    v = rems[i]
-                    cnt = 0
-                    while v > 1 and meter.mod(v, pr) == 0:
-                        v = meter.floordiv(v, pr)
-                        cnt += 1
-                    if cnt > 0:
-                        rems[i] = v
-                        exps[i][col] += cnt
-                        if hit_logs is not None and i < 120:
-                            hit_logs[i].append({"p": pr, "e": cnt, "drop": round(log_p * cnt, 3)})
+            blocks_scanned += 1
+            xs = list(range(start, start + interval))
+            q_vals = [meter.sub(meter.sqr(x), n) for x in xs]
+            rems = list(q_vals)
+            exps = [[0] * len(bases) for _ in xs]
+            hit_logs: list[list[dict[str, Any]]] | None = [[] for _ in xs] if (blk == 0 or best_snapshot_smooth < 3) else None
+            partial_blk_ctx = (blk, start, xs, q_vals, rems, hit_logs)
 
-        blk_smooth_count = sum(1 for r in rems[:120] if r == 1)
-        if hit_logs is not None and (sieve_snapshot is None or blk_smooth_count > best_snapshot_smooth):
-            best_snapshot_smooth = blk_smooth_count
-            snap_len = min(120, interval)
-            sieve_snapshot = {
-                "block": blk,
-                "x_start": str(start),
-                "size": snap_len,
-                "points": [
-                    {
-                        "offset": i,
+            for col, pr in enumerate(bases):
+                meter.check()
+                log_p = round(math.log2(pr), 3)
+                for rr in roots_map[pr]:
+                    offset = (rr - start) % pr
+                    for i in range(offset, interval, pr):
+                        v = rems[i]
+                        cnt = 0
+                        while v > 1 and meter.mod(v, pr) == 0:
+                            v = meter.floordiv(v, pr)
+                            cnt += 1
+                        if cnt > 0:
+                            rems[i] = v
+                            exps[i][col] += cnt
+                            if hit_logs is not None and i < 120:
+                                hit_logs[i].append({"p": pr, "e": cnt, "drop": round(log_p * cnt, 3)})
+
+            blk_smooth_count = sum(1 for r in rems[:120] if r == 1)
+            if hit_logs is not None and (sieve_snapshot is None or blk_smooth_count > best_snapshot_smooth):
+                best_snapshot_smooth = blk_smooth_count
+                snap_len = min(120, interval)
+                sieve_snapshot = {
+                    "block": blk,
+                    "x_start": str(start),
+                    "size": snap_len,
+                    "points": [
+                        {
+                            "offset": i,
+                            "x": str(xs[i]),
+                            "Q": str(q_vals[i]),
+                            "init_log2": round(math.log2(max(1, q_vals[i])), 3),
+                            "final_log2": 0.0 if rems[i] == 1 else round(math.log2(max(1, rems[i])), 3),
+                            "smooth": rems[i] == 1,
+                            "hits": hit_logs[i],
+                        }
+                        for i in range(snap_len)
+                    ],
+                }
+
+            for i, rem in enumerate(rems):
+                meter.check()
+                if rem != 1:
+                    continue
+                ex = exps[i]
+                parity_int = 0
+                parity_bits = []
+                for col, e_val in enumerate(ex):
+                    b = e_val & 1
+                    parity_bits.append(b)
+                    if b:
+                        parity_int |= 1 << col
+                row_idx = len(relations)
+                relations.append((xs[i], q_vals[i], ex))
+                if len(relations_viz) < 64:
+                    relations_viz.append({
+                        "row": row_idx,
                         "x": str(xs[i]),
                         "Q": str(q_vals[i]),
-                        "init_log2": round(math.log2(max(1, q_vals[i])), 3),
-                        "final_log2": 0.0 if rems[i] == 1 else round(math.log2(max(1, rems[i])), 3),
-                        "smooth": rems[i] == 1,
-                        "hits": hit_logs[i],
-                    }
-                    for i in range(snap_len)
-                ],
-            }
+                        "exponents": ex[:28],
+                        "parity": parity_bits[:28],
+                    })
 
-        for i, rem in enumerate(rems):
-            meter.check()
-            if rem != 1:
-                continue
-            ex = exps[i]
-            parity_int = 0
-            parity_bits = []
-            for col, e_val in enumerate(ex):
-                b = e_val & 1
-                parity_bits.append(b)
-                if b:
-                    parity_int |= 1 << col
-            row_idx = len(relations)
-            relations.append((xs[i], q_vals[i], ex))
-            if len(relations_viz) < 64:
-                relations_viz.append({
-                    "row": row_idx,
-                    "x": str(xs[i]),
-                    "Q": str(q_vals[i]),
-                    "exponents": ex[:28],
-                    "parity": parity_bits[:28],
-                })
+                cur_row = parity_int
+                mask = 1 << row_idx
+                while cur_row:
+                    piv = cur_row.bit_length() - 1
+                    if piv in pivots:
+                        old_row, old_mask, piv_row_idx = pivots[piv]
+                        before_bits = [(cur_row >> c) & 1 for c in range(min(28, len(bases)))]
+                        cur_row ^= old_row
+                        mask ^= old_mask
+                        after_bits = [(cur_row >> c) & 1 for c in range(min(28, len(bases)))]
+                        if len(elim_steps) < 160:
+                            elim_steps.append({
+                                "step": len(elim_steps) + 1,
+                                "kind": "xor_cancel",
+                                "row": row_idx,
+                                "pivot_row": piv_row_idx,
+                                "pivot_col": piv,
+                                "before_bits": before_bits,
+                                "after_bits": after_bits,
+                                "selected_rows": [j for j in range(len(relations)) if (mask >> j) & 1][:16],
+                            })
+                    else:
+                        pivots[piv] = (cur_row, mask, row_idx)
+                        if len(elim_steps) < 160:
+                            elim_steps.append({
+                                "step": len(elim_steps) + 1,
+                                "kind": "pivot_insert",
+                                "row": row_idx,
+                                "pivot_row": row_idx,
+                                "pivot_col": piv,
+                                "after_bits": [(cur_row >> c) & 1 for c in range(min(28, len(bases)))],
+                                "selected_rows": [j for j in range(len(relations)) if (mask >> j) & 1][:16],
+                            })
+                        break
 
-            cur_row = parity_int
-            mask = 1 << row_idx
-            while cur_row:
-                piv = cur_row.bit_length() - 1
-                if piv in pivots:
-                    old_row, old_mask, piv_row_idx = pivots[piv]
-                    before_bits = [(cur_row >> c) & 1 for c in range(min(28, len(bases)))]
-                    cur_row ^= old_row
-                    mask ^= old_mask
-                    after_bits = [(cur_row >> c) & 1 for c in range(min(28, len(bases)))]
-                    if len(elim_steps) < 160:
-                        elim_steps.append({
-                            "step": len(elim_steps) + 1,
-                            "kind": "xor_cancel",
-                            "row": row_idx,
-                            "pivot_row": piv_row_idx,
-                            "pivot_col": piv,
-                            "before_bits": before_bits,
-                            "after_bits": after_bits,
-                            "selected_rows": [j for j in range(len(relations)) if (mask >> j) & 1][:16],
-                        })
-                else:
-                    pivots[piv] = (cur_row, mask, row_idx)
-                    if len(elim_steps) < 160:
-                        elim_steps.append({
-                            "step": len(elim_steps) + 1,
-                            "kind": "pivot_insert",
-                            "row": row_idx,
-                            "pivot_row": row_idx,
-                            "pivot_col": piv,
-                            "after_bits": [(cur_row >> c) & 1 for c in range(min(28, len(bases)))],
-                            "selected_rows": [j for j in range(len(relations)) if (mask >> j) & 1][:16],
-                        })
-                    break
-
-            if cur_row == 0:
-                selected = [j for j in range(len(relations)) if (mask >> j) & 1]
-                tot_exps = [0] * len(bases)
-                X = 1
-                for j in selected:
-                    X = meter.mulmod(X, relations[j][0])
-                    for c_i, e_val in enumerate(relations[j][2]):
-                        tot_exps[c_i] += e_val
-                Y = 1
-                for pr, e_val in zip(bases, tot_exps):
-                    if e_val:
-                        Y = meter.mulmod(Y, meter.powmod(pr, e_val // 2))
-                g_minus = meter.gcd(abs(meter.sub(X, Y)))
-                g_plus = meter.gcd(meter.add(X, Y))
-                fac = g_minus if 1 < g_minus < n else (g_plus if 1 < g_plus < n else None)
-                dep = {
-                    "rows": selected,
-                    "X": str(X),
-                    "Y": str(Y),
-                    "X_sq_mod_n": str(meter.sqrmod(X)),
-                    "Y_sq_mod_n": str(meter.sqrmod(Y)),
-                    "gcd_minus": str(g_minus),
-                    "gcd_plus": str(g_plus),
-                    "factor_found": str(fac) if fac else None,
-                    "trivial": fac is None,
-                }
-                dependencies.append(dep)
-                if len(elim_steps) < 180:
-                    elim_steps.append({
-                        "step": len(elim_steps) + 1,
-                        "kind": "zero_dependency",
-                        "row": row_idx,
-                        "selected_rows": selected,
+                if cur_row == 0:
+                    selected = [j for j in range(len(relations)) if (mask >> j) & 1]
+                    tot_exps = [0] * len(bases)
+                    X = 1
+                    for j in selected:
+                        X = meter.mulmod(X, relations[j][0])
+                        for c_i, e_val in enumerate(relations[j][2]):
+                            tot_exps[c_i] += e_val
+                    Y = 1
+                    for pr, e_val in zip(bases, tot_exps):
+                        if e_val:
+                            Y = meter.mulmod(Y, meter.powmod(pr, e_val // 2))
+                    g_minus = meter.gcd(abs(meter.sub(X, Y)))
+                    g_plus = meter.gcd(meter.add(X, Y))
+                    fac = g_minus if 1 < g_minus < n else (g_plus if 1 < g_plus < n else None)
+                    dep = {
+                        "rows": selected,
                         "X": str(X),
                         "Y": str(Y),
+                        "X_sq_mod_n": str(meter.sqrmod(X)),
+                        "Y_sq_mod_n": str(meter.sqrmod(Y)),
+                        "gcd_minus": str(g_minus),
+                        "gcd_plus": str(g_plus),
                         "factor_found": str(fac) if fac else None,
-                    })
-                if fac is not None:
-                    found = fac
-                    break
-        if found is not None:
-            break
-        start += interval
+                        "trivial": fac is None,
+                    }
+                    dependencies.append(dep)
+                    if len(elim_steps) < 180:
+                        elim_steps.append({
+                            "step": len(elim_steps) + 1,
+                            "kind": "zero_dependency",
+                            "row": row_idx,
+                            "selected_rows": selected,
+                            "X": str(X),
+                            "Y": str(Y),
+                            "factor_found": str(fac) if fac else None,
+                        })
+                    if fac is not None:
+                        found = fac
+                        break
+            if found is not None:
+                break
+            start += interval
+    except BudgetExceeded as exc:
+        if sieve_snapshot is None and partial_blk_ctx is not None:
+            p_blk, p_start, p_xs, p_qvals, p_rems, p_hits = partial_blk_ctx
+            if p_hits is not None:
+                snap_len = min(120, len(p_xs))
+                sieve_snapshot = {
+                    "block": p_blk,
+                    "x_start": str(p_start),
+                    "size": snap_len,
+                    "points": [
+                        {
+                            "offset": i,
+                            "x": str(p_xs[i]),
+                            "Q": str(p_qvals[i]),
+                            "init_log2": round(math.log2(max(1, p_qvals[i])), 3),
+                            "final_log2": 0.0 if p_rems[i] == 1 else round(math.log2(max(1, p_rems[i])), 3),
+                            "smooth": p_rems[i] == 1,
+                            "hits": p_hits[i],
+                        }
+                        for i in range(snap_len)
+                    ],
+                }
+        setattr(exc, "partial_viz", {
+            "B": bound,
+            "factor_base": bases[:28],
+            "factor_base_total": len(bases),
+            "roots": {str(pr): roots_map[pr] for pr in bases[:16]},
+            "blocks_scanned": blocks_scanned,
+            "total_relations": len(relations),
+            "sieve_snapshot": sieve_snapshot,
+            "relations": relations_viz,
+            "elimination_steps": elim_steps,
+            "dependencies": dependencies,
+        })
+        raise
 
     return found, {
         "B": bound,
@@ -1346,7 +1454,7 @@ def execute_factorization(
     except BudgetExceeded as exc:
         status = exc.reason
         budget_reason = exc.reason
-        viz = viz or {}
+        viz = getattr(exc, "partial_viz", None) or viz or {}
 
     factors: list[str] = []
     verified = False

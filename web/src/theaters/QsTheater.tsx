@@ -29,16 +29,24 @@ export const QsTheater: React.FC<QsTheaterProps> = ({ result }) => {
   const sieveCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
-    setPrimeStep(factorBase.length);
-    setSievePlaying(false);
-    setElimIdx(0);
-    setElimPlaying(elimSteps.length > 1);
-  }, [result.n, result.seed, factorBase.length, elimSteps.length]);
+    if (elimSteps.length > 1) {
+      setPrimeStep(factorBase.length);
+      setSievePlaying(false);
+      setElimIdx(0);
+      setElimPlaying(true);
+    } else {
+      // On budget-stopped runs with no GF(2) elimination yet, play Stage 1 sieve waves so progress is immediately visible
+      setPrimeStep(0);
+      setSievePlaying(factorBase.length > 0);
+      setElimIdx(0);
+      setElimPlaying(false);
+    }
+  }, [result.n, result.seed, result.status, factorBase.length, elimSteps.length]);
 
   // Draw Stage 1: Parabola Q(x) = x^2 - N Harmonic Sieve Wave
   useEffect(() => {
     const canvas = sieveCanvasRef.current;
-    if (!canvas || !sieveSnap?.points?.length) return;
+    if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
@@ -50,6 +58,15 @@ export const QsTheater: React.FC<QsTheaterProps> = ({ result }) => {
     canvas.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
+
+    if (!sieveSnap?.points?.length) {
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '12px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText('当前预算在完成首个筛分区间前即已终止，暂无可绘制的筛分采样点。', W * 0.5, H * 0.5);
+      ctx.textAlign = 'left';
+      return;
+    }
 
     const pts: any[] = sieveSnap.points;
     const padL = 42;
@@ -196,7 +213,10 @@ export const QsTheater: React.FC<QsTheaterProps> = ({ result }) => {
           <div className="flex items-center gap-2">
             <Waves className="h-4 w-4 text-cyan-400" />
             <span className="text-xs font-bold text-slate-100">阶段一 · 抛物线谐波筛分声谱</span>
-            <MathTex tex={`Q(x) = x^2 - N \\quad (B=${viz.B},\\; |\\mathcal{F}|=${viz.factor_base_total})`} className="text-xs text-cyan-200" />
+            <MathTex
+              tex={`Q(x) = x^2 - N \\quad (B=${viz.B ?? '\\text{—}'},\\; |\\mathcal{F}|=${viz.factor_base_total ?? factorBase.length})`}
+              className="text-xs text-cyan-200"
+            />
           </div>
           <span className="font-mono-num text-[11px] text-emerald-300">
             已捕获 {viz.total_relations ?? 0} 条 B-光滑关系（绿柱 = 能量归零晶体）

@@ -441,47 +441,55 @@ export const TheaterChamber: React.FC<TheaterChamberProps> = ({ algorithms, exte
 
       {/* 3. Compact Result & Telemetry Strip */}
       {result && (
-        <div className="glass-panel flex flex-wrap items-center justify-between gap-2.5 rounded-xl px-3.5 py-2 text-xs">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold ${
-                result.status === 'factored'
-                  ? palette.isDoc
-                    ? 'bg-[#d4b06a]/18 text-[#f4e2b3] ring-1 ring-[#d4b06a]/45'
-                    : 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/40'
-                  : 'bg-amber-500/20 text-amber-200 ring-1 ring-amber-400/40'
-              }`}
-            >
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              {result.status === 'factored' ? '分解成功 · 已核验' : `预算终止 (${result.status})`}
-            </span>
+        <div className="glass-panel flex flex-col gap-1.5 rounded-xl px-3.5 py-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold ${
+                  result.status === 'factored'
+                    ? palette.isDoc
+                      ? 'bg-[#d4b06a]/18 text-[#f4e2b3] ring-1 ring-[#d4b06a]/45'
+                      : 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/40'
+                    : 'bg-amber-500/20 text-amber-200 ring-1 ring-amber-400/40'
+                }`}
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                {result.status === 'factored' ? '分解成功 · 已核验' : `预算终止 (${result.status})`}
+              </span>
 
-            {result.factors.length === 2 ? (
-              <MathTex
-                tex={`${truncateBigInt(result.n, 16)} = \\color{${palette.pColor}}{${truncateBigInt(result.factors[0], 14)}} \\times \\color{${palette.qColor}}{${truncateBigInt(result.factors[1], 14)}}`}
-                className="font-mono-num text-sm"
-              />
-            ) : (
-              <span className="font-mono-num text-slate-300">N = {truncateBigInt(result.n, 24)}</span>
-            )}
+              {result.factors.length === 2 ? (
+                <MathTex
+                  tex={`${truncateBigInt(result.n, 16)} = \\color{${palette.pColor}}{${truncateBigInt(result.factors[0], 14)}} \\times \\color{${palette.qColor}}{${truncateBigInt(result.factors[1], 14)}}`}
+                  className="font-mono-num text-sm"
+                />
+              ) : (
+                <span className="font-mono-num text-slate-300">N = {truncateBigInt(result.n, 24)}</span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3.5 font-mono-num text-[11px] text-slate-300">
+              <span className="flex items-center gap-1">
+                <Activity className="h-3.5 w-3.5 text-[#73bdf2]" />
+                耗时 <strong className="text-slate-100">{result.metrics.elapsed_ms.toFixed(2)} ms</strong>
+              </span>
+              <span className="flex items-center gap-1">
+                <Cpu className="h-3.5 w-3.5 text-[#e3c37f]" />
+                算术操作 <strong className="text-slate-100">{result.metrics.total_ops.toLocaleString()}</strong>
+              </span>
+              <span>
+                乘/平方 <strong className="text-slate-100">{result.metrics.mul_sqr_ops.toLocaleString()}</strong>
+              </span>
+              <span>
+                GCD <strong className="text-[#e87a6e]">{result.metrics.counts?.gcd ?? 0}</strong>
+              </span>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3.5 font-mono-num text-[11px] text-slate-300">
-            <span className="flex items-center gap-1">
-              <Activity className="h-3.5 w-3.5 text-[#73bdf2]" />
-              耗时 <strong className="text-slate-100">{result.metrics.elapsed_ms.toFixed(2)} ms</strong>
-            </span>
-            <span className="flex items-center gap-1">
-              <Cpu className="h-3.5 w-3.5 text-[#e3c37f]" />
-              算术操作 <strong className="text-slate-100">{result.metrics.total_ops.toLocaleString()}</strong>
-            </span>
-            <span>
-              乘/平方 <strong className="text-slate-100">{result.metrics.mul_sqr_ops.toLocaleString()}</strong>
-            </span>
-            <span>
-              GCD <strong className="text-[#e87a6e]">{result.metrics.counts?.gcd ?? 0}</strong>
-            </span>
-          </div>
+          {result.status !== 'factored' && result.status !== 'prime' && (
+            <div className="border-t border-slate-800/70 pt-1.5 text-[11px] text-amber-200/90 [text-wrap:pretty]">
+              当前 {result.bits}-bit 样本在单次交互预算（350,000 次算术操作 / 4 秒）内未完成分解，下方保留预算耗尽前已记录的搜索轨迹供回放观察；如需观察完整分解过程，平衡双素数建议选择 22–38 bit，相近素因子或光滑素数可演示至 96–128 bit。
+            </div>
+          )}
         </div>
       )}
 

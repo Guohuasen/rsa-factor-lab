@@ -100,6 +100,31 @@ class TestCryptoEngines(unittest.TestCase):
         acts = get_defense_acts()
         self.assertEqual(len(acts), 6)
 
+    def test_budget_exceeded_preserves_partial_viz(self):
+        s_hard = generate_semiprime(120, "balanced", seed=42)
+        for algo in ("rho", "ecm", "qs", "fermat", "pminus1", "pplus1", "trial"):
+            res = execute_factorization(
+                s_hard["n"],
+                algo,
+                params={"brent": False, "B1": 200, "curves": 12, "B": 120},
+                seed=42,
+                time_limit=1.0,
+                max_ops=8000,
+                known_p=s_hard["p"],
+                known_q=s_hard["q"],
+            )
+            self.assertIn(res["status"], ("max_ops", "time_limit", "exhausted"))
+            viz = res["viz"]
+            self.assertTrue(bool(viz), f"{algo} lost viz payload on budget stop")
+            if algo == "qs":
+                self.assertIsInstance(viz.get("B"), int)
+                self.assertGreater(len(viz.get("factor_base", [])), 0)
+                self.assertIsNotNone(viz.get("sieve_snapshot"))
+            elif algo == "ecm":
+                self.assertGreater(len(viz.get("curves", [])), 0)
+            else:
+                self.assertGreater(len(viz.get("steps", [])), 0)
+
 
 if __name__ == "__main__":
     unittest.main()
