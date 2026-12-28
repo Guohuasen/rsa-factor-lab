@@ -255,15 +255,21 @@ def _run_rho(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | None
             if not use_brent:
                 x = y0
                 y = y0
+                x_step = 0
+                y_step = 0
                 while it < max_iters:
                     x = f(x)
+                    x_step += 1
                     y = f(f(y))
+                    y_step += 2
                     diff = abs(meter.sub(x, y))
                     g = meter.gcd(diff)
                     if len(steps) < 360 or g != 1:
                         steps.append({
                             "step": len(steps) + 1,
                             "iter": it,
+                            "x_iter": x_step,
+                            "y_iter": y_step,
                             "attempt": attempt,
                             "phase": "floyd",
                             "x": str(x),
@@ -286,14 +292,21 @@ def _run_rho(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | None
             else:
                 r, g = 1, 1
                 x = ys = y = y0
+                x_step = 0
+                y_step = 0
+                ys_step = 0
                 while g == 1 and it < max_iters:
                     x = y
+                    x_step = y_step
                     for _ in range(r):
                         y = f(y)
+                        y_step += 1
                         if len(steps) < 160 and it <= 120:
                             steps.append({
                                 "step": len(steps) + 1,
                                 "iter": it,
+                                "x_iter": x_step,
+                                "y_iter": y_step,
                                 "attempt": attempt,
                                 "phase": "advance",
                                 "r": r,
@@ -307,10 +320,12 @@ def _run_rho(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | None
                     k = 0
                     while k < r and g == 1 and it < max_iters:
                         ys = y
+                        ys_step = y_step
                         prod = 1
                         blk = min(batch, r - k)
                         for _ in range(blk):
                             y = f(y)
+                            y_step += 1
                             diff = abs(meter.sub(x, y))
                             prod = meter.mulmod(prod, diff)
                         g = meter.gcd(prod)
@@ -318,6 +333,8 @@ def _run_rho(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | None
                             steps.append({
                                 "step": len(steps) + 1,
                                 "iter": it,
+                                "x_iter": x_step,
+                                "y_iter": y_step,
                                 "attempt": attempt,
                                 "phase": "batch",
                                 "r": r,
@@ -334,10 +351,13 @@ def _run_rho(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | None
                 if g == n:
                     while it < max_iters:
                         ys = f(ys)
+                        ys_step += 1
                         g = meter.gcd(abs(meter.sub(x, ys)))
                         steps.append({
                             "step": len(steps) + 1,
                             "iter": it,
+                            "x_iter": x_step,
+                            "y_iter": ys_step,
                             "attempt": attempt,
                             "phase": "backtrack",
                             "r": r,
@@ -404,12 +424,15 @@ def _enrich_rho_crt(viz: dict[str, Any], p: int, q: int) -> None:
     if not meta:
         return
     c_mod_p = int(meta["c"]) % p
-    u = int(meta["seed_point"]) % p
+    u0 = int(meta["seed_point"]) % p
+    u = u0
     seen: dict[int, int] = {}
     nodes: list[str] = []
-    tail_len = 0
-    cycle_len = 0
+    tail_len: int | None = 0
+    cycle_len: int | None = 0
     truncated = False
+    large_cycle = False
+    checked_steps = 0
     max_graph_nodes = 480
     while u not in seen and len(nodes) < max_graph_nodes:
         seen[u] = len(nodes)
@@ -418,10 +441,43 @@ def _enrich_rho_crt(viz: dict[str, Any], p: int, q: int) -> None:
     if u in seen:
         tail_len = seen[u]
         cycle_len = len(nodes) - tail_len
+        checked_steps = len(nodes)
     else:
-        truncated = True
-        tail_len = len(nodes)
-        cycle_len = 0
+        # Cycle length > 480: measure exact true (mu, lambda) in O(1) memory via Brent's cycle detector!
+        max_brent = 260_000
+        power = 1
+        lam = 1
+        tort = u0
+        hare = (u0 * u0 + c_mod_p) % p
+        steps_done = 1
+        while tort != hare and steps_done < max_brent:
+            if power == lam:
+                tort = hare
+                power <<= 1
+                lam = 0
+            hare = (hare * hare + c_mod_p) % p
+            lam += 1
+            steps_done += 1
+        checked_steps = steps_done
+        if tort == hare:
+            # Find exact tail length mu
+            mu = 0
+            tort = u0
+            hare = u0
+            for _ in range(lam):
+                hare = (hare * hare + c_mod_p) % p
+            while tort != hare and mu < max_brent:
+                tort = (tort * tort + c_mod_p) % p
+                hare = (hare * hare + c_mod_p) % p
+                mu += 1
+            tail_len = mu
+            cycle_len = lam
+            large_cycle = True
+            truncated = False
+        else:
+            truncated = True
+            tail_len = None
+            cycle_len = None
 
     # Also build first 60 steps in Z/qZ to show q has not closed into a small cycle yet
     c_mod_q = int(meta["c"]) % q
@@ -450,7 +506,9 @@ def _enrich_rho_crt(viz: dict[str, Any], p: int, q: int) -> None:
         "nodes_p": nodes,
         "tail_length": tail_len,
         "cycle_length": cycle_len,
+        "large_cycle": large_cycle,
         "truncated": truncated,
+        "checked_steps": checked_steps,
         "collision_node": collision_node,
         "q_steps_checked": len(q_nodes),
         "q_closed_within_window": q_closed,

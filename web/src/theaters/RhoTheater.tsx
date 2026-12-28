@@ -373,15 +373,60 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
     }
 
     const nodes: string[] = rhoGraph.nodes_p;
-    const mu: number = rhoGraph.tail_length;
-    const lam: number = Math.max(1, rhoGraph.cycle_length);
+    const isUnclosed = Boolean(rhoGraph.truncated) || !rhoGraph.cycle_length;
+    const isLargeCycle = Boolean(rhoGraph.large_cycle) && Number(rhoGraph.cycle_length) > 0;
+
+    // Regime 3: Cycle did not close within search window (e.g. 120-bit unfactored sample) -> show real mod-p phase scatter
+    if (isUnclosed) {
+      ctx.fillStyle = palette.pColor;
+      ctx.font = 'bold 11px system-ui';
+      ctx.fillText(`隐藏同余环 Z/${truncateBigInt(rhoGraph.p, 10)}Z 模 p 相位散点`, 12, 20);
+      ctx.fillStyle = palette.textMuted;
+      ctx.font = '11px system-ui';
+      ctx.fillText(
+        `前 ${(rhoGraph.checked_steps ?? 480).toLocaleString()} 步尚未闭合（大素因子预期成环步数约 O(√p)）`,
+        12,
+        38
+      );
+      const pad = 34;
+      const plotW = W - pad * 2;
+      const plotH = H - pad * 2 - 22;
+      const topY = pad + 18;
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+      ctx.strokeRect(pad, topY, plotW, plotH);
+      // Diagonal x ≡ y (mod p) collision line
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = 'rgba(214, 69, 54, 0.35)';
+      ctx.beginPath();
+      ctx.moveTo(pad, topY + plotH);
+      ctx.lineTo(pad + plotW, topY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const upto = Math.min(idx, steps.length - 1);
+      for (let i = 0; i <= upto; i++) {
+        const crt = steps[i]?.crt;
+        if (!crt) continue;
+        const px = pad + (crt.tx_p ?? 0) * plotW;
+        const py = topY + (1 - (crt.ty_p ?? 0)) * plotH;
+        const isLast = i === upto;
+        ctx.beginPath();
+        ctx.arc(px, py, isLast ? 5.5 : 2.2, 0, Math.PI * 2);
+        ctx.fillStyle = isLast ? palette.pColor : 'rgba(212, 176, 106, 0.45)';
+        ctx.fill();
+      }
+      return;
+    }
+
+    const mu: number = Number(rhoGraph.tail_length ?? 0);
+    const lam: number = Math.max(1, Number(rhoGraph.cycle_length ?? 1));
     const total = nodes.length;
 
     // Layout the literal Greek letter ρ:
     // Circle center in upper-right; tail descending cleanly down-left!
     const radius = Math.min(W * 0.30, H * 0.28, 108);
     const cx = W * 0.54;
-    const cy = H * 0.40;
+    const cy = H * 0.42;
     const entryAngle = Math.PI * 0.78; // bottom-left of circle where tail connects
 
     const posMap = new Map<string, { x: number; y: number }>();
@@ -392,60 +437,116 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
     const tailEndX = Math.max(30, entryX - radius * 0.78);
     const tailEndY = Math.min(H - 28, entryY + radius * 1.15);
 
-    for (let i = 0; i < total; i++) {
-      let x = 0;
-      let y = 0;
-      const isCycle = i >= mu && !rhoGraph.truncated;
-      if (i < mu) {
-        const t = mu > 0 ? (mu - i) / Math.max(1, mu) : 0;
-        x = entryX + (tailEndX - entryX) * t;
-        y = entryY + (tailEndY - entryY) * t;
-      } else {
-        const k = i - mu;
-        const theta = entryAngle - (k / lam) * Math.PI * 2;
-        x = cx + radius * Math.cos(theta);
-        y = cy + radius * Math.sin(theta);
+    const posForIter = (iterCount: number): { x: number; y: number } => {
+      if (mu > 0 && iterCount < mu) {
+        const t = (mu - iterCount) / Math.max(1, mu);
+        return {
+          x: entryX + (tailEndX - entryX) * t,
+          y: entryY + (tailEndY - entryY) * t,
+        };
       }
-      pts.push({ x, y, val: nodes[i], isCycle });
-      posMap.set(nodes[i], { x, y });
-    }
+      const k = Math.max(0, iterCount - mu) % lam;
+      const theta = entryAngle - (k / lam) * Math.PI * 2;
+      return {
+        x: cx + radius * Math.cos(theta),
+        y: cy + radius * Math.sin(theta),
+      };
+    };
 
-    // Draw edges of ρ graph
-    ctx.lineWidth = 1.6;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const p1 = pts[i];
-      const p2 = pts[i + 1];
+    if (isLargeCycle) {
+      // Regime 2: Exact (mu, lam) known for large prime (e.g. 64-bit) -> crisp scaled ρ curve + phase-exact tortoise/hare!
+      // Draw tail line
       ctx.beginPath();
-      ctx.moveTo(p1.x, p1.y);
-      ctx.lineTo(p2.x, p2.y);
-      ctx.strokeStyle = p2.isCycle ? palette.pColor : 'rgba(148, 163, 184, 0.42)';
+      ctx.moveTo(tailEndX, tailEndY);
+      ctx.lineTo(entryX, entryY);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+      ctx.lineWidth = 2.2;
       ctx.stroke();
-    }
-    // Closing edge from last node back to mu
-    if (!rhoGraph.truncated && pts.length > mu) {
-      const last = pts[pts.length - 1];
-      const entry = pts[mu];
+
+      // Draw smooth closed cycle ring
       ctx.beginPath();
-      ctx.moveTo(last.x, last.y);
-      ctx.lineTo(entry.x, entry.y);
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
       ctx.strokeStyle = palette.pColor;
+      ctx.lineWidth = 2.2;
       ctx.stroke();
-    }
 
-    // Draw nodes
-    const nodeR = total > 90 ? 2.2 : total > 40 ? 3.2 : 4.5;
-    pts.forEach((pt, i) => {
+      // Draw subtle tick markers along ring & tail to indicate scaled node density
+      for (let s = 0; s < 24; s++) {
+        const a = entryAngle - (s / 24) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(cx + radius * Math.cos(a), cy + radius * Math.sin(a), 1.8, 0, Math.PI * 2);
+        ctx.fillStyle = palette.pColor;
+        ctx.fill();
+      }
+      // Start node & cycle entry node markers
       ctx.beginPath();
-      ctx.arc(pt.x, pt.y, i === mu ? nodeR + 1.5 : nodeR, 0, Math.PI * 2);
-      ctx.fillStyle = i === 0 ? '#94a3b8' : i === mu ? palette.qColor : pt.isCycle ? palette.pColor : '#57534e';
+      ctx.arc(tailEndX, tailEndY, 4, 0, Math.PI * 2);
+      ctx.fillStyle = '#94a3b8';
       ctx.fill();
-    });
+      ctx.beginPath();
+      ctx.arc(entryX, entryY, 5, 0, Math.PI * 2);
+      ctx.fillStyle = palette.qColor;
+      ctx.fill();
+    } else {
+      // Regime 1: Small exact node-by-node ρ functional graph (mu + lam <= 480)
+      for (let i = 0; i < total; i++) {
+        let x = 0;
+        let y = 0;
+        const isCycle = i >= mu;
+        if (i < mu) {
+          const t = mu > 0 ? (mu - i) / Math.max(1, mu) : 0;
+          x = entryX + (tailEndX - entryX) * t;
+          y = entryY + (tailEndY - entryY) * t;
+        } else {
+          const k = i - mu;
+          const theta = entryAngle - (k / lam) * Math.PI * 2;
+          x = cx + radius * Math.cos(theta);
+          y = cy + radius * Math.sin(theta);
+        }
+        pts.push({ x, y, val: nodes[i], isCycle });
+        posMap.set(nodes[i], { x, y });
+      }
+
+      // Draw edges of ρ graph
+      ctx.lineWidth = 1.6;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const p1 = pts[i];
+        const p2 = pts[i + 1];
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.strokeStyle = p2.isCycle ? palette.pColor : 'rgba(148, 163, 184, 0.42)';
+        ctx.stroke();
+      }
+      if (pts.length > mu) {
+        const last = pts[pts.length - 1];
+        const entry = pts[mu];
+        ctx.beginPath();
+        ctx.moveTo(last.x, last.y);
+        ctx.lineTo(entry.x, entry.y);
+        ctx.strokeStyle = palette.pColor;
+        ctx.stroke();
+      }
+
+      // Draw nodes
+      const nodeR = total > 90 ? 2.2 : total > 40 ? 3.2 : 4.5;
+      pts.forEach((pt, i) => {
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, i === mu ? nodeR + 1.5 : nodeR, 0, Math.PI * 2);
+        ctx.fillStyle = i === 0 ? '#94a3b8' : i === mu ? palette.qColor : pt.isCycle ? palette.pColor : '#57534e';
+        ctx.fill();
+      });
+    }
 
     // Draw current Tortoise (x mod p) & Hare (y mod p) on the literal ρ graph!
     const curCrt = current?.crt;
     if (curCrt) {
-      const tPos = posMap.get(curCrt.xp);
-      const hPos = posMap.get(curCrt.yp);
+      const tPos = isLargeCycle
+        ? posForIter(Number(current?.x_iter ?? current?.iter ?? 0))
+        : posMap.get(curCrt.xp);
+      const hPos = isLargeCycle
+        ? posForIter(Number(current?.y_iter ?? current?.iter ?? 0))
+        : posMap.get(curCrt.yp);
       const collided = curCrt.collided_p || (current.g !== '1' && current.g !== result.n);
 
       if (tPos && hPos && !collided) {
@@ -498,16 +599,22 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
     ctx.fillStyle = palette.textMain;
     ctx.font = 'bold 13px monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(`λ = ${rhoGraph.cycle_length}`, cx, cy - 4);
+    ctx.fillText(`λ = ${Number(rhoGraph.cycle_length).toLocaleString()}`, cx, cy - 4);
     ctx.fillStyle = palette.textMuted;
     ctx.font = '11px monospace';
-    ctx.fillText(`尾长 μ = ${mu}`, cx, cy + 14);
+    ctx.fillText(`尾长 μ = ${mu.toLocaleString()}`, cx, cy + 14);
     ctx.textAlign = 'left';
 
     // Top-left Legend
     ctx.fillStyle = palette.pColor;
     ctx.font = 'bold 11px system-ui';
-    ctx.fillText(`隐藏同余环 Z/${truncateBigInt(rhoGraph.p, 10)}Z 真实 ρ 拓扑`, 12, 20);
+    ctx.fillText(
+      isLargeCycle
+        ? `隐藏同余环 Z/${truncateBigInt(rhoGraph.p, 10)}Z 真实 ρ 拓扑（大周期缩放）`
+        : `隐藏同余环 Z/${truncateBigInt(rhoGraph.p, 10)}Z 真实 ρ 拓扑`,
+      12,
+      20
+    );
   }, [canXray, rhoGraph, idx, steps, current, result.n, palette]);
 
   const activeMeta = result.viz?.active_attempt;
@@ -648,7 +755,13 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
         onIndexChange={setIdx}
         onPlayingChange={setPlaying}
         onSpeedChange={setSpeedMs}
-        label={rhoGraph && canXray ? `隐藏环 Z/pZ：尾长 μ=${rhoGraph.tail_length}，环长 λ=${rhoGraph.cycle_length}（Z/qZ 尚未成环）` : undefined}
+        label={
+          rhoGraph && canXray
+            ? rhoGraph.cycle_length
+              ? `隐藏环 Z/pZ：尾长 μ=${Number(rhoGraph.tail_length).toLocaleString()}，环长 λ=${Number(rhoGraph.cycle_length).toLocaleString()}（Z/qZ 尚未成环）`
+              : `隐藏环 Z/pZ：前 ${(rhoGraph.checked_steps ?? 480).toLocaleString()} 步尚未闭合（大素因子周期较长）`
+            : undefined
+        }
       />
     </div>
   );
