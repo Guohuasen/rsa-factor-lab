@@ -38,10 +38,10 @@ python -m unittest discover -s tests -v
 算法执行期间仅使用待分解整数 $N$，不访问未知素因子 $p, q$；分解完成后（或使用已知因子的教学样本时），后置投影模块将记录轨迹映射至 $\mathbb{Z}/p\mathbb{Z} \times \mathbb{Z}/q\mathbb{Z}$，便于对比模 $N$ 视角与 CRT 分解视角：
 
 - **Pollard $\rho$**：以 Three.js 展示三维环面 $S^1_p \times S^1_q$ 上的表面点迹与经线圈，右侧同步展示模 $p$ 的 $\rho$ 型有向环（标出尾长 $\mu$ 与环长 $\lambda$）。
-- **Lenstra ECM**：并排展示 $E(\mathbb{F}_p)$ 与 $E(\mathbb{F}_q)$ 的点云与标量乘轨迹；对较小素因子计算并分解群阶 $\#E(\mathbb{F}_p)$，对较大素因子给出 Hasse 区间，展示求逆失败与无穷远点 $\mathcal{O}$ 的对应关系。
+- **Lenstra ECM**：并排展示 $E(\mathbb{F}_p)$ 与 $E(\mathbb{F}_q)$ 的点云与标量乘轨迹；对较小素因子计算并分解群阶 $|E(\mathbb{F}_p)|$，对较大素因子给出 Hasse 区间，展示求逆失败与无穷远点 $\mathcal{O}$ 的对应关系。
 - **二次筛法 QS**：上区展示因子基素数对 $Q(x) = x^2 - N$ 对数残差的筛分过程，下区按步骤回放 $\mathbb{F}_2$ 高斯消元并构造平方同余 $X^2 \equiv Y^2 \pmod N$。
 - **Fermat 平方差**：左区展示 $\sqrt{a^2 - N}$ 小数残差随 $a$ 递增的变化曲线，右区展示 $a^2 - b^2 = (a - b)(a + b)$ 的面积重构过程。
-- **Pollard $p - 1$ 与 Williams $p + 1$**：以双极坐标视图对比目标因子群与对照因子群的阶数变化，并列出已消去的素因子幂（$p + 1$ 视图同步标出 Lucas 判别式的 Legendre 符号分支）。
+- **Pollard $p - 1$ 与 Williams $p + 1$**：以双极坐标视图对比目标因子群与对照因子群的阶数变化，并列出已消去的素因子幂（其中 $p + 1$ 视图同步标出 Lucas 判别式的 Legendre 符号分支）。
 - **试除法 Trial**：展示归一化余数 $(N \bmod d) / d$ 随奇数除数 $d$ 变化的波形与整除零点。
 
 ### 2. RSA 攻击示例（教学样本加密、私钥恢复与解密核对）
