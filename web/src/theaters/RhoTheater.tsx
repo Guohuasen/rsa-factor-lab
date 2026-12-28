@@ -347,6 +347,21 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
       ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
     }
 
+    if (steps.length === 0) {
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '12px system-ui';
+      ctx.textAlign = 'center';
+      const emptyMsg =
+        result.status === 'prime'
+          ? '输入整数为素数，无需执行 Pollard ρ 迭代。'
+          : result.viz?.variant === 'even' || result.viz?.trivial_reason === 'even'
+          ? '预处理已直接分离偶数因子 2，无需构造迭代序列。'
+          : '暂无可绘制的迭代轨迹。';
+      ctx.fillText(emptyMsg, W * 0.5, H * 0.5);
+      ctx.textAlign = 'left';
+      return;
+    }
+
     if (!canXray || !rhoGraph || !rhoGraph.nodes_p?.length) {
       // Attacker Blind View: modular phase scatter (shows why attacker sees noise)
       ctx.fillStyle = '#94a3b8';
@@ -615,7 +630,7 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
       12,
       20
     );
-  }, [canXray, rhoGraph, idx, steps, current, result.n, palette]);
+  }, [canXray, rhoGraph, idx, steps, current, result.n, result.status, result.viz?.variant, result.viz?.trivial_reason, palette]);
 
   const activeMeta = result.viz?.active_attempt;
 
@@ -657,6 +672,10 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
               <p className="mt-1 text-xs text-slate-400">
                 {canXray
                   ? '青色管壁经线 = mod p · 琥珀主环纬线 = mod q · 鼠标左键拖拽旋转 3D 环面'
+                  : result.status === 'prime'
+                  ? '输入整数为素数，不存在非平凡因子，无法构建 CRT 环面'
+                  : !result.crt_available
+                  ? '当前输入尚未分解为两个互素素因子（或因子未知），仅展示模 N 视角'
                   : '当前为仅模 N 视角，点击右上角可开启 CRT 事后投影视图'}
               </p>
             </div>
@@ -758,7 +777,7 @@ export const RhoTheater: React.FC<RhoTheaterProps> = ({ result, xrayMode }) => {
         label={
           rhoGraph && canXray
             ? rhoGraph.cycle_length
-              ? `隐藏环 Z/pZ：尾长 μ=${Number(rhoGraph.tail_length).toLocaleString()}，环长 λ=${Number(rhoGraph.cycle_length).toLocaleString()}（Z/qZ 尚未成环）`
+              ? `隐藏环 Z/pZ：尾长 μ=${Number(rhoGraph.tail_length).toLocaleString()}，环长 λ=${Number(rhoGraph.cycle_length).toLocaleString()}（${rhoGraph.q_closed_within_window ? 'Z/qZ 亦已在窗口内成环' : 'Z/qZ 尚未成环'}）`
               : `隐藏环 Z/pZ：前 ${(rhoGraph.checked_steps ?? 480).toLocaleString()} 步尚未闭合（大素因子周期较长）`
             : undefined
         }

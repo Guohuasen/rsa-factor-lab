@@ -74,6 +74,30 @@ def _tonelli_shanks(meter: ArithmeticMeter, n: int, p: int) -> int | None:
     return r
 
 
+def _merge_step_samples(
+    samples: list[dict[str, Any]],
+    tail_buf: list[dict[str, Any]],
+    limit: int = 360,
+) -> list[dict[str, Any]]:
+    """Combine uniformly downsampled full-run frames with the final approach tail (for Trial / Fermat)."""
+    by_step: dict[int, dict[str, Any]] = {}
+    for rec in samples:
+        by_step[rec["step"]] = rec
+    for rec in tail_buf:
+        by_step[rec["step"]] = rec
+    merged = sorted(by_step.values(), key=lambda r: r["step"])
+    if len(merged) > limit:
+        tail_keep = min(32, len(merged) // 3)
+        head_pool = merged[:-tail_keep]
+        target_head = max(1, limit - tail_keep)
+        if len(head_pool) > target_head:
+            picked = [head_pool[int(i * (len(head_pool) - 1) / max(1, target_head - 1))] for i in range(target_head)]
+        else:
+            picked = head_pool
+        merged = picked + merged[-tail_keep:]
+    return merged
+
+
 # ---------------------------------------------------------------------------
 # 1. Trial Division
 # ---------------------------------------------------------------------------
@@ -82,17 +106,20 @@ def _run_trial(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | No
     steps: list[dict[str, Any]] = []
     if n > 2 and meter.mod(n, 2) == 0:
         steps.append({"step": 1, "divisor": "2", "remainder": "0", "norm_rem": 0.0, "hit": True, "op_id": meter.total_ops})
-        return 2, {"steps": steps, "sqrt_n": str(meter.isqrt(n))}
+        return 2, {"steps": steps, "total_iterations": 1, "sqrt_n": str(meter.isqrt(n)), "trivial_reason": "even"}
 
     bound = meter.isqrt(n)
     d = 3
     it = 0
+    stride = 1
+    sample_tick = 0
     tail_buf: list[dict[str, Any]] = []
     found: int | None = None
     try:
         while d <= bound:
             rem = meter.mod(n, d)
             it += 1
+            sample_tick += 1
             rec = {
                 "step": it,
                 "divisor": str(d),
@@ -101,34 +128,28 @@ def _run_trial(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | No
                 "hit": rem == 0,
                 "op_id": meter.total_ops,
             }
-            if it <= 120 or it % 32 == 0:
-                if len(steps) < 320:
-                    steps.append(rec)
+            if rem == 0 or sample_tick % stride == 0:
+                steps.append(rec)
+                if len(steps) >= 560:
+                    kept = steps[::2]
+                    if kept[-1] is not steps[-1]:
+                        kept.append(steps[-1])
+                    steps[:] = kept
+                    stride *= 2
             tail_buf.append(rec)
-            if len(tail_buf) > 40:
+            if len(tail_buf) > 36:
                 tail_buf.pop(0)
             if rem == 0:
                 found = d
                 break
             d = meter.add(d, 2)
     except BudgetExceeded as exc:
-        seen = {s["step"] for s in steps}
-        for rec in tail_buf:
-            if rec["step"] not in seen:
-                steps.append(rec)
-                seen.add(rec["step"])
-        steps.sort(key=lambda s: s["step"])
-        setattr(exc, "partial_viz", {"steps": steps, "total_iterations": it, "sqrt_n": str(bound)})
+        merged = _merge_step_samples(steps, tail_buf)
+        setattr(exc, "partial_viz", {"steps": merged, "total_iterations": it, "sqrt_n": str(bound)})
         raise
 
-    # Merge tail window cleanly without duplicates
-    seen = {s["step"] for s in steps}
-    for rec in tail_buf:
-        if rec["step"] not in seen:
-            steps.append(rec)
-            seen.add(rec["step"])
-    steps.sort(key=lambda s: s["step"])
-    return found, {"steps": steps, "total_iterations": it, "sqrt_n": str(bound)}
+    merged = _merge_step_samples(steps, tail_buf)
+    return found, {"steps": merged, "total_iterations": it, "sqrt_n": str(bound)}
 
 
 # ---------------------------------------------------------------------------
@@ -137,12 +158,14 @@ def _run_trial(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | No
 def _run_fermat(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | None, dict[str, Any]]:
     n = meter.n
     if n > 2 and meter.mod(n, 2) == 0:
-        return 2, {"steps": [], "sqrt_n": str(meter.isqrt(n)), "trivial_even": True}
+        return 2, {"steps": [], "sqrt_n": str(meter.isqrt(n)), "trivial_even": True, "trivial_reason": "even"}
     root = meter.isqrt(n)
     a0 = root if meter.sqr(root) == n else meter.add(root, 1)
     a = a0
     steps: list[dict[str, Any]] = []
     tail_buf: list[dict[str, Any]] = []
+    stride = 1
+    sample_tick = 0
     found: int | None = None
     it = 0
     try:
@@ -165,11 +188,17 @@ def _run_fermat(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | N
                 "is_square": is_sq,
                 "op_id": meter.total_ops,
             }
-            if it < 120 or it % 16 == 0 or is_sq:
-                if len(steps) < 320 or is_sq:
-                    steps.append(rec)
+            sample_tick += 1
+            if is_sq or sample_tick % stride == 0:
+                steps.append(rec)
+                if len(steps) >= 560:
+                    kept = steps[::2]
+                    if kept[-1] is not steps[-1]:
+                        kept.append(steps[-1])
+                    steps[:] = kept
+                    stride *= 2
             tail_buf.append(rec)
-            if len(tail_buf) > 40:
+            if len(tail_buf) > 36:
                 tail_buf.pop(0)
             if is_sq:
                 p_cand = meter.sub(a, b)
@@ -180,32 +209,22 @@ def _run_fermat(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | N
             it += 1
             meter.check()
     except BudgetExceeded as exc:
-        seen = {s["step"] for s in steps}
-        for rec in tail_buf:
-            if rec["step"] not in seen:
-                steps.append(rec)
-                seen.add(rec["step"])
-        steps.sort(key=lambda s: s["step"])
-        final_step = steps[-1] if steps else None
+        merged = _merge_step_samples(steps, tail_buf)
+        final_step = merged[-1] if merged else None
         setattr(exc, "partial_viz", {
             "sqrt_n": str(a0),
-            "steps": steps,
+            "steps": merged,
             "total_iterations": it + 1,
             "final_a": final_step["a"] if final_step else str(a),
             "final_b": final_step["b"] if final_step else "0",
         })
         raise
 
-    seen = {s["step"] for s in steps}
-    for rec in tail_buf:
-        if rec["step"] not in seen:
-            steps.append(rec)
-            seen.add(rec["step"])
-    steps.sort(key=lambda s: s["step"])
-    final_step = steps[-1] if steps else None
+    merged = _merge_step_samples(steps, tail_buf)
+    final_step = merged[-1] if merged else None
     return found, {
         "sqrt_n": str(a0),
-        "steps": steps,
+        "steps": merged,
         "total_iterations": it + 1,
         "final_a": final_step["a"] if final_step else str(a),
         "final_b": final_step["b"] if final_step else "0",
@@ -245,7 +264,7 @@ def _merge_rho_samples(
 def _run_rho(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | None, dict[str, Any]]:
     n = meter.n
     if n > 2 and meter.mod(n, 2) == 0:
-        return 2, {"variant": "even", "attempts": [], "steps": []}
+        return 2, {"variant": "even", "trivial_reason": "even", "attempts": [], "steps": []}
 
     use_brent = bool(params.get("brent", True))
     batch = _param(params, "batch", 16, 1, 256)
@@ -580,7 +599,7 @@ def _enrich_rho_crt(viz: dict[str, Any], p: int, q: int) -> None:
 def _run_pminus1(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | None, dict[str, Any]]:
     n = meter.n
     if n > 2 and meter.mod(n, 2) == 0:
-        return 2, {"B1": 2, "steps": []}
+        return 2, {"B1": 2, "trivial_reason": "even", "steps": []}
 
     bound = _param(params, "B1", 1200, 5, 50_000)
     retries = _param(params, "retries", 4, 1, 20)
@@ -594,7 +613,18 @@ def _run_pminus1(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | 
             base = 2 if attempt == 1 else meter.rng.randrange(2, n)
             g = meter.gcd(base)
             if 1 < g < n:
-                return g, {"B1": bound, "steps": steps}
+                hit_step = {
+                    "step": 0,
+                    "attempt": attempt,
+                    "base": str(base),
+                    "prime": 1,
+                    "power": 1,
+                    "value": str(base % n),
+                    "val_norm": round(ratio_float(base, n), 6),
+                    "g": str(g),
+                    "op_id": meter.total_ops,
+                }
+                return g, {"B1": bound, "prime_count": len(pp_list), "steps": [hit_step], "trivial_reason": "base_gcd"}
             val = base % n
             steps_attempt: list[dict[str, Any]] = [{
                 "step": 0,
@@ -705,7 +735,7 @@ def _lucas_v(meter: ArithmeticMeter, param_p: int, k: int) -> int:
 def _run_pplus1(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | None, dict[str, Any]]:
     n = meter.n
     if n > 2 and meter.mod(n, 2) == 0:
-        return 2, {"B1": 2, "steps": []}
+        return 2, {"B1": 2, "trivial_reason": "even", "steps": []}
 
     bound = _param(params, "B1", 1200, 5, 50_000)
     retries = _param(params, "retries", 6, 1, 25)
@@ -722,7 +752,18 @@ def _run_pplus1(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | N
             g = meter.gcd(disc)
             attempts_meta.append({"attempt": attempt, "P": str(seed_p)})
             if 1 < g < n:
-                return g, {"B1": bound, "attempts": attempts_meta, "steps": steps}
+                hit_step = {
+                    "step": 0,
+                    "attempt": attempt,
+                    "P": str(seed_p),
+                    "prime": 1,
+                    "power": 1,
+                    "value": str(seed_p % n),
+                    "val_norm": round(ratio_float(seed_p, n), 6),
+                    "g": str(g),
+                    "op_id": meter.total_ops,
+                }
+                return g, {"B1": bound, "attempts": attempts_meta, "steps": [hit_step], "trivial_reason": "discriminant_hit"}
             if g == n:
                 continue
             val = seed_p % n
@@ -882,7 +923,7 @@ def _ec_mul(meter: ArithmeticMeter, pt, k: int, a: int):
 def _run_ecm(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | None, dict[str, Any]]:
     n = meter.n
     if n > 2 and meter.mod(n, 2) == 0:
-        return 2, {"B1": 2, "curves": []}
+        return 2, {"B1": 2, "trivial_reason": "even", "curves": []}
 
     bound = _param(params, "B1", 250, 5, 20_000)
     max_curves = _param(params, "curves", 24, 1, 150)
@@ -938,10 +979,12 @@ def _run_ecm(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | None
                 continue
 
             pt = (x0, y0)
+            prev_pt = pt
             last_p, last_pw = 1, 1
             try:
                 for idx, (pr, pw) in enumerate(pp_list, start=1):
                     last_p, last_pw = pr, pw
+                    prev_pt = pt
                     pt = _ec_mul(meter, pt, pw, a)
                     if len(c_entry["steps"]) < 90 or pt is None:
                         c_entry["steps"].append({
@@ -972,6 +1015,8 @@ def _run_ecm(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | None
                     "power": last_pw,
                     "x": None,
                     "y": None,
+                    "prev_x": str(prev_pt[0]) if prev_pt else None,
+                    "prev_y": str(prev_pt[1]) if prev_pt else None,
                     "x_norm": None,
                     "y_norm": None,
                     "infinity": False,
@@ -1041,10 +1086,11 @@ def _sample_ec_points_mod_prime(a: int, b: int, p: int, max_pts: int = 360) -> t
                             pts.append([round(x / p, 4), round((p - y) / p, 4)])
         exact_order = order
     else:
-        # Sample deterministic x positions across [0, p) for authentic visual point cloud
-        samples = min(max_pts * 2, 700)
-        for i in range(samples):
-            x = (i * (p // samples) + 7) % p
+        # Sample deterministic x positions evenly across full [0, p) (~50% QR × 2 roots ≈ max_pts points)
+        x_probes = max(40, min(max_pts, 400))
+        step = max(1, p // x_probes)
+        for i in range(x_probes):
+            x = (i * step + 7) % p
             rhs = (x * x * x + ap * x + bp) % p
             if rhs == 0:
                 pts.append([round(ratio_float(x, p), 4), 0.0])
@@ -1053,8 +1099,6 @@ def _sample_ec_points_mod_prime(a: int, b: int, p: int, max_pts: int = 360) -> t
                 if y is not None:
                     pts.append([round(ratio_float(x, p), 4), round(ratio_float(y, p), 4)])
                     pts.append([round(ratio_float(x, p), 4), round(ratio_float(p - y, p), 4)])
-            if len(pts) >= max_pts:
-                break
     return pts, exact_order
 
 
@@ -1102,41 +1146,57 @@ def _ec_add_mod_p(pt1, pt2, a: int, p: int):
     if x1 == x2:
         if (y1 + y2) % p == 0:
             return None
-        lam = ((3 * x1 * x1 + a) * pow(2 * y1, -1, p)) % p
+        denom = (2 * y1) % p
+        if denom == 0:
+            return None
+        lam = ((3 * x1 * x1 + a) * pow(denom, -1, p)) % p
     else:
-        lam = ((y2 - y1) * pow((x2 - x1) % p, -1, p)) % p
+        denom = (x2 - x1) % p
+        if denom == 0:
+            return None
+        lam = ((y2 - y1) * pow(denom, -1, p)) % p
     x3 = (lam * lam - x1 - x2) % p
     y3 = (lam * (x1 - x3) - y1) % p
     return (x3, y3)
 
 
-def _ec_mul_mod_p(pt, k: int, a: int, p: int):
+def _ec_mul_mod_p_trace(pt, k: int, a: int, p: int):
+    """Multiply pt by k on E(F_p), returning (final_pt, hit_infinity_during_mul)."""
+    if pt is None:
+        return None, True
     res = None
+    hit_inf = False
     for bit in bin(k)[2:]:
-        res = _ec_add_mod_p(res, res, a, p)
+        if res is not None:
+            res = _ec_add_mod_p(res, res, a, p)
+            if res is None:
+                hit_inf = True
         if bit == "1":
-            res = _ec_add_mod_p(res, pt, a, p)
-    return res
+            if res is None:
+                res = pt
+            else:
+                res = _ec_add_mod_p(res, pt, a, p)
+                if res is None:
+                    hit_inf = True
+    return res, hit_inf
 
 
 def _enrich_ecm_crt(viz: dict[str, Any], p: int, q: int) -> None:
-    """Compute exact CRT dual elliptic curves E(F_p) and E(F_q) for inspected curves."""
+    """Compute exact CRT dual elliptic curves E(F_p) and E(F_q) for all recorded curves."""
     curves = viz.get("curves", [])
     if not curves:
         return
-    # Inspect the winning curve plus up to 5 other curves
-    interesting_indices = list(range(min(5, len(curves))))
-    if len(curves) - 1 not in interesting_indices:
-        interesting_indices.append(len(curves) - 1)
+    last_idx = len(curves) - 1
 
-    for idx in interesting_indices:
-        c = curves[idx]
+    for idx, c in enumerate(curves):
         a_int = int(c["a"])
         b_int = int(c["b"])
         ap, bp = a_int % p, b_int % p
         aq, bq = a_int % q, b_int % q
-        pts_p, ord_p = _sample_ec_points_mod_prime(ap, bp, p, max_pts=320)
-        pts_q, ord_q = _sample_ec_points_mod_prime(aq, bq, q, max_pts=320)
+        is_primary = (idx == last_idx) or c.get("status") in ("factor_found", "factor_discriminant")
+        cloud_cap = 320 if is_primary else 160
+        pts_p, ord_p = _sample_ec_points_mod_prime(ap, bp, p, max_pts=cloud_cap)
+        pts_q, ord_q = _sample_ec_points_mod_prime(aq, bq, q, max_pts=cloud_cap)
 
         # Replay exact point states over F_p and F_q for each step (including fracture step!)
         pt_p = (int(c["x0"]) % p, int(c["y0"]) % p)
@@ -1152,19 +1212,25 @@ def _enrich_ecm_crt(viz: dict[str, Any], p: int, q: int) -> None:
                     "inf_q": False,
                 }
             elif s.get("fracture"):
-                # At fracture step, compute both mod p and mod q to prove one hit O while the other stayed finite!
+                # Use exact pre-fracture point so even steps after #90 replay with 100% accuracy!
+                if s.get("prev_x") is not None and s.get("prev_y") is not None:
+                    px_i, py_i = int(s["prev_x"]), int(s["prev_y"])
+                    pt_p = (px_i % p, py_i % p)
+                    pt_q = (px_i % q, py_i % q)
                 pw = int(s["power"])
-                pt_p = _ec_mul_mod_p(pt_p, pw, ap, p)
-                pt_q = _ec_mul_mod_p(pt_q, pw, aq, q)
+                pt_p, hit_inf_p = _ec_mul_mod_p_trace(pt_p, pw, ap, p)
+                pt_q, hit_inf_q = _ec_mul_mod_p_trace(pt_q, pw, aq, q)
+                inf_p = (pt_p is None) or hit_inf_p
+                inf_q = (pt_q is None) or hit_inf_q
                 s["crt"] = {
-                    "xp": str(pt_p[0]) if pt_p else "∞", "yp": str(pt_p[1]) if pt_p else "∞",
-                    "xp_n": round(ratio_float(pt_p[0], p), 5) if pt_p else None,
-                    "yp_n": round(ratio_float(pt_p[1], p), 5) if pt_p else None,
-                    "inf_p": pt_p is None,
-                    "xq": str(pt_q[0]) if pt_q else "∞", "yq": str(pt_q[1]) if pt_q else "∞",
-                    "xq_n": round(ratio_float(pt_q[0], q), 5) if pt_q else None,
-                    "yq_n": round(ratio_float(pt_q[1], q), 5) if pt_q else None,
-                    "inf_q": pt_q is None,
+                    "xp": "∞" if inf_p else str(pt_p[0]), "yp": "∞" if inf_p else str(pt_p[1]),
+                    "xp_n": None if inf_p else round(ratio_float(pt_p[0], p), 5),
+                    "yp_n": None if inf_p else round(ratio_float(pt_p[1], p), 5),
+                    "inf_p": inf_p,
+                    "xq": "∞" if inf_q else str(pt_q[0]), "yq": "∞" if inf_q else str(pt_q[1]),
+                    "xq_n": None if inf_q else round(ratio_float(pt_q[0], q), 5),
+                    "yq_n": None if inf_q else round(ratio_float(pt_q[1], q), 5),
+                    "inf_q": inf_q,
                 }
             elif s["x"] is not None:
                 xv, yv = int(s["x"]), int(s["y"])
@@ -1205,17 +1271,17 @@ def _enrich_ecm_crt(viz: dict[str, Any], p: int, q: int) -> None:
 # ---------------------------------------------------------------------------
 def _run_qs(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | None, dict[str, Any]]:
     n = meter.n
-    if n > 2 and meter.mod(n, 2) == 0:
-        return 2, {"factor_base": [], "relations": [], "elimination_steps": [], "dependencies": []}
-
-    root = meter.isqrt(n)
-    if meter.sqr(root) == n:
-        return root, {"factor_base": [], "relations": [], "elimination_steps": [], "dependencies": []}
-
-    # Choose sensible default factor base B scaled to n's bit length if user kept default
     bits = n.bit_length()
     default_b = 50 if bits <= 24 else (120 if bits <= 38 else (300 if bits <= 50 else 600))
     bound = _param(params, "B", default_b, 7, 10_000)
+
+    if n > 2 and meter.mod(n, 2) == 0:
+        return 2, {"B": bound, "factor_base": [], "factor_base_total": 0, "total_relations": 0, "trivial_reason": "even", "relations": [], "elimination_steps": [], "dependencies": []}
+
+    root = meter.isqrt(n)
+    if meter.sqr(root) == n:
+        return root, {"B": bound, "factor_base": [], "factor_base_total": 0, "total_relations": 0, "trivial_reason": "perfect_square", "relations": [], "elimination_steps": [], "dependencies": []}
+
     interval = _param(params, "interval", 160 if bits <= 34 else 256, 32, 4096)
     max_blocks = _param(params, "blocks", 400, 1, 5000)
 
@@ -1223,13 +1289,13 @@ def _run_qs(meter: ArithmeticMeter, params: dict[str, Any]) -> tuple[int | None,
     roots_map: dict[int, list[int]] = {}
     for pr in primes_up_to(bound):
         if meter.mod(n, pr) == 0:
-            return pr, {"factor_base": bases, "direct_divisor": str(pr), "relations": [], "elimination_steps": [], "dependencies": []}
+            return pr, {"B": bound, "factor_base": bases[:28], "factor_base_total": len(bases), "total_relations": 0, "direct_divisor": str(pr), "trivial_reason": "direct_divisor", "relations": [], "elimination_steps": [], "dependencies": []}
         r = _tonelli_shanks(meter, n, pr)
         if r is not None:
             roots_map[pr] = sorted({r, (-r) % pr})
             bases.append(pr)
     if not bases:
-        return None, {"factor_base": [], "relations": [], "elimination_steps": [], "dependencies": []}
+        return None, {"B": bound, "factor_base": [], "factor_base_total": 0, "total_relations": 0, "relations": [], "elimination_steps": [], "dependencies": []}
 
     relations: list[tuple[int, int, list[int]]] = []
     relations_viz: list[dict[str, Any]] = []
@@ -1532,21 +1598,26 @@ def execute_factorization(
     if n < 6 or n.bit_length() > 512:
         raise ValueError("待分解整数需在 6 与 2^512 - 1 之间")
 
+    meta = ALGO_REGISTRY[algorithm]
     if is_prime(n):
         return {
             "status": "prime",
+            "budget_reason": None,
             "algorithm": algorithm,
+            "algorithm_name": meta["name"],
             "n": str(n),
             "bits": n.bit_length(),
+            "seed": seed,
             "factors": [str(n)],
             "verified": True,
             "crt_available": False,
+            "crt_source": None,
+            "crt_p": None,
+            "crt_q": None,
             "metrics": {"total_ops": 0, "elapsed_ms": 0.0, "arithmetic_ms": 0.0, "peak_bits": n.bit_length(), "counts": {}, "mul_sqr_ops": 0},
-            "viz": {},
+            "viz": {"trivial_reason": "prime"},
             "trace": [],
         }
-
-    meta = ALGO_REGISTRY[algorithm]
     meter = ArithmeticMeter(
         n=n,
         algorithm=algorithm,
@@ -1600,7 +1671,7 @@ def execute_factorization(
             pass
 
     crt_available = False
-    if crt_p is not None and crt_q is not None and is_prime(crt_p) and is_prime(crt_q):
+    if crt_p is not None and crt_q is not None and crt_p != crt_q and is_prime(crt_p) and is_prime(crt_q):
         crt_available = True
         crt_fn = meta.get("crt_fn")
         if crt_fn is not None and viz:

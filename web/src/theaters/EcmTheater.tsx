@@ -35,8 +35,8 @@ export const EcmTheater: React.FC<EcmTheaterProps> = ({ result, xrayMode }) => {
   useEffect(() => {
     setCurveIdx(defaultCurveIdx);
     setStepIdx(0);
-    setPlaying(true);
-  }, [result.n, result.seed, defaultCurveIdx]);
+    setPlaying((curves[defaultCurveIdx]?.steps?.length ?? 0) > 1);
+  }, [result.n, result.seed, result.status, defaultCurveIdx, curves.length]);
 
   const curve = curves[Math.min(curveIdx, Math.max(0, curves.length - 1))];
   const steps: any[] = curve?.steps ?? [];
@@ -48,7 +48,7 @@ export const EcmTheater: React.FC<EcmTheaterProps> = ({ result, xrayMode }) => {
     canvas: HTMLCanvasElement | null,
     mode: 'p' | 'q' | 'n'
   ) => {
-    if (!canvas || !curve) return;
+    if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
@@ -60,6 +60,21 @@ export const EcmTheater: React.FC<EcmTheaterProps> = ({ result, xrayMode }) => {
     canvas.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
+
+    if (!curve) {
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '12px system-ui';
+      ctx.textAlign = 'center';
+      const emptyMsg =
+        result.status === 'prime'
+          ? '输入整数为素数，无需构造椭圆曲线。'
+          : result.viz?.trivial_reason === 'even'
+          ? '预处理已直接分离偶数因子 2，无需执行 ECM 曲线倍乘。'
+          : '暂无可绘制的椭圆曲线轨迹。';
+      ctx.fillText(emptyMsg, W * 0.5, H * 0.5);
+      ctx.textAlign = 'left';
+      return;
+    }
 
     const padL = 36;
     const padR = 20;
@@ -248,7 +263,7 @@ export const EcmTheater: React.FC<EcmTheaterProps> = ({ result, xrayMode }) => {
     } else {
       drawCurvePlane(leftCanvasRef.current, 'n');
     }
-  });
+  }, [canXray, curve, steps, stepIdx, curStep, result.status, result.viz?.trivial_reason, palette]);
 
   const crtCurve = curve?.crt_curve;
 
@@ -268,7 +283,7 @@ export const EcmTheater: React.FC<EcmTheaterProps> = ({ result, xrayMode }) => {
                 onClick={() => {
                   setCurveIdx(i);
                   setStepIdx(0);
-                  setPlaying(true);
+                  setPlaying((c.steps?.length ?? 0) > 1);
                 }}
                 className={`flex items-center gap-1 rounded-lg px-2.5 py-1 font-mono-num text-xs transition ${
                   selected

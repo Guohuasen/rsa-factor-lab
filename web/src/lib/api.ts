@@ -103,22 +103,29 @@ export function openArenaStream(
     max_ops: String(params.max_ops),
   });
   const es = new EventSource(`/api/arena/stream?${q.toString()}`);
+  let closedCleanly = false;
   es.onmessage = (e) => {
     try {
       const parsed = JSON.parse(e.data);
-      onEvent(parsed);
       if (parsed.type === 'race_complete' || parsed.type === 'error') {
+        closedCleanly = true;
         es.close();
       }
+      onEvent(parsed);
     } catch {
       // ignore malformed frames
     }
   };
   es.onerror = () => {
     es.close();
-    onError('并发比较连接已结束或中断');
+    if (!closedCleanly) {
+      onError('并发比较连接中断，请检查输入是否为 ≥ 6 的有效整数');
+    }
   };
-  return () => es.close();
+  return () => {
+    closedCleanly = true;
+    es.close();
+  };
 }
 
 export function truncateBigInt(val: string | number | null | undefined, max = 18): string {

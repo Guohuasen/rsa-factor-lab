@@ -35,7 +35,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
   }, [playing, index, maxIdx, total, speedMs, onIndexChange]);
 
   useEffect(() => {
-    if (playing && index >= maxIdx && total > 1) {
+    if (playing && (total <= 1 || index >= maxIdx)) {
       onPlayingChange(false);
     }
   }, [playing, index, maxIdx, total, onPlayingChange]);
@@ -77,11 +77,13 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
         </button>
         <button
           type="button"
+          disabled={total <= 1}
           onClick={() => {
+            if (total <= 1) return;
             if (!playing && index >= maxIdx) onIndexChange(0);
             onPlayingChange(!playing);
           }}
-          className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${activePill}`}
+          className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 ${activePill}`}
         >
           {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
           <span>{playing ? '暂停' : '播放'}</span>

@@ -25,7 +25,7 @@ interface ArenaChamberProps {
 interface RacerState {
   algorithm: AlgoId;
   name: string;
-  status: 'idle' | 'running' | 'factored' | 'exhausted' | 'time_limit' | 'max_ops';
+  status: 'idle' | 'running' | 'factored' | 'prime' | 'exhausted' | 'time_limit' | 'max_ops';
   ops: number;
   elapsed_ms: number;
   factors: string[];
@@ -63,6 +63,7 @@ export const ArenaChamber: React.FC<ArenaChamberProps> = ({ algorithms, external
   const [bits, setBits] = useState(48);
   const [seed, setSeed] = useState(42);
   const [racing, setRacing] = useState(false);
+  const [raceError, setRaceError] = useState<string | null>(null);
   const [winner, setWinner] = useState<RacerState | null>(null);
   const [racers, setRacers] = useState<Record<string, RacerState>>({});
 
@@ -104,16 +105,25 @@ export const ArenaChamber: React.FC<ArenaChamberProps> = ({ algorithms, external
   };
 
   const startRace = (targetN: string) => {
-    if (!targetN.trim()) return;
+    const cleaned = targetN.trim();
+    if (!cleaned) return;
     if (streamCleanupRef.current) streamCleanupRef.current();
+    setRaceError(null);
+    if (!/^\d+$/.test(cleaned) || (cleaned.length < 3 && Number(cleaned) < 6)) {
+      setRaceError('请输入 ≥ 6 的有效十进制整数');
+      return;
+    }
     resetRacers();
     setRacing(true);
 
     const allIds = algorithms.map((a) => a.id);
     streamCleanupRef.current = openArenaStream(
-      { n: targetN.trim(), algorithms: allIds, seed, time_limit: 2.5, max_ops: 180_000 },
+      { n: cleaned, algorithms: allIds, seed, time_limit: 2.5, max_ops: 180_000 },
       (ev) => {
-        if (ev.type === 'algo_start') {
+        if (ev.type === 'error') {
+          setRacing(false);
+          setRaceError(ev.error || '并发比较执行失败');
+        } else if (ev.type === 'algo_start') {
           setRacers((prev) => ({
             ...prev,
             [ev.algorithm]: {
@@ -158,7 +168,10 @@ export const ArenaChamber: React.FC<ArenaChamberProps> = ({ algorithms, external
           }
         }
       },
-      () => setRacing(false)
+      (msg) => {
+        setRacing(false);
+        setRaceError(msg);
+      }
     );
   };
 
@@ -533,16 +546,22 @@ export const ArenaChamber: React.FC<ArenaChamberProps> = ({ algorithms, external
   const handleNewSampleAndRace = async () => {
     const nextSeed = seed + 1;
     setSeed(nextSeed);
-    const s = await generateSample(bits, profile, nextSeed);
-    setNInput(s.n);
-    startRace(s.n);
+    setRaceError(null);
+    try {
+      const s = await generateSample(bits, profile, nextSeed);
+      setNInput(s.n);
+      startRace(s.n);
+    } catch (err: any) {
+      setRaceError(err?.message || '样本生成失败');
+    }
   };
 
   const sortedRacers = Object.values(racers).sort((a, b) => {
-    const rank = (s: string) => (s === 'factored' ? 0 : s === 'running' ? 1 : 2);
+    const rank = (s: string) => (s === 'factored' ? 0 : s === 'running' ? 1 : s === 'prime' ? 2 : 3);
     if (rank(a.status) !== rank(b.status)) return rank(a.status) - rank(b.status);
     return a.elapsed_ms - b.elapsed_ms;
   });
+  const allPrime = sortedRacers.length > 0 && sortedRacers.every((r) => r.status === 'prime');
 
   const maxOpsSeen = Math.max(100, ...sortedRacers.map((r) => r.ops));
 
@@ -574,9 +593,14 @@ export const ArenaChamber: React.FC<ArenaChamberProps> = ({ algorithms, external
                 setProfile(nextP);
                 const nextB = nextP === 'balanced' ? 32 : nextP === 'close' ? 56 : 44;
                 setBits(nextB);
-                const s = await generateSample(nextB, nextP, seed);
-                setNInput(s.n);
-                startRace(s.n);
+                setRaceError(null);
+                try {
+                  const s = await generateSample(nextB, nextP, seed);
+                  setNInput(s.n);
+                  startRace(s.n);
+                } catch (err: any) {
+                  setRaceError(err?.message || '样本生成失败');
+                }
               }}
               className="flex-1 rounded-xl border border-slate-700 bg-slate-950/90 px-2.5 py-1.5 text-slate-200 outline-none"
             >
@@ -612,9 +636,26 @@ export const ArenaChamber: React.FC<ArenaChamberProps> = ({ algorithms, external
               type="text"
               value={nInput}
               onChange={(e) => setNInput(e.target.value.replace(/[^0-9]/g, ''))}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && nInput && !racing) {
+                  startRace(nInput);
+                }
+              }}
               className="font-mono-num w-full bg-transparent text-slate-100 outline-none"
             />
           </div>
+
+          {raceError && (
+            <div className="rounded-xl border border-rose-500/40 bg-rose-950/40 px-3 py-1.5 text-[11px] text-rose-200">
+              {raceError}
+            </div>
+          )}
+
+          {allPrime && (
+            <div className="rounded-xl border border-sky-500/35 bg-sky-950/35 px-3 py-1.5 text-[11px] text-sky-200">
+              当前输入 N 为素数，所有分解算法均通过素性检验直接返回，无需分解。
+            </div>
+          )}
 
           {/* Live Race Lanes */}
           <div className="flex flex-1 flex-col gap-2">
@@ -664,12 +705,24 @@ export const ArenaChamber: React.FC<ArenaChamberProps> = ({ algorithms, external
                             ? 'bg-amber-400/25 text-amber-200'
                             : won
                             ? 'bg-emerald-500/20 text-emerald-300'
+                            : r.status === 'prime'
+                            ? 'bg-sky-500/20 text-sky-200'
                             : r.status === 'running'
                             ? 'bg-cyan-500/20 text-cyan-200'
                             : 'bg-slate-800 text-slate-500'
                         }`}
                       >
-                        {isFirst ? '本次最快' : won ? '已分解' : r.status === 'running' ? '运行中' : '超预算'}
+                        {isFirst
+                          ? '本次最快'
+                          : won
+                          ? '已分解'
+                          : r.status === 'prime'
+                          ? '输入为素数'
+                          : r.status === 'running'
+                          ? '运行中'
+                          : r.status === 'exhausted'
+                          ? '未命中'
+                          : '超预算'}
                       </span>
                     </div>
                   </div>

@@ -31,6 +31,10 @@ def _decode_blocks(blocks: list[int], max_bytes: int, expected_len: int | None =
         length = max(1, (val.bit_length() + 7) // 8)
         if idx < len(blocks) - 1:
             length = max(length, max_bytes)
+        elif expected_len is not None:
+            rem = expected_len - idx * max_bytes
+            if rem > 0:
+                length = max(length, min(max_bytes, rem))
         raw.extend(val.to_bytes(length, "big"))
     if expected_len is not None and len(raw) > expected_len:
         raw = raw[-expected_len:]
@@ -305,6 +309,8 @@ def run_wiener_attack(
     if custom_n and custom_e:
         n = int(str(custom_n).strip())
         e = int(str(custom_e).strip())
+        if n < 15 or e <= 1 or e >= n:
+            raise ValueError("自定义 RSA 公钥需满足 N >= 15 且 1 < e < N")
         true_d = None
     else:
         key = _generate_wiener_key(bits, int(seed))
@@ -447,17 +453,23 @@ def run_weak_key_exploit(
                 break
             a += 1
     else:
-        val = 2
         from .primes import primes_up_to
-        for pr in primes_up_to(2000):
-            pw = pr
-            while pw * pr <= 2000:
-                pw *= pr
-            steps_taken += 1
-            val = pow(val, pw, n)
-            g = math.gcd(val - 1, n)
-            if 1 < g < n:
-                recovered_p = g
+        p_list = primes_up_to(2000)
+        for base_init in (2, 3, 5, 7):
+            val = base_init
+            for pr in p_list:
+                pw = pr
+                while pw * pr <= 2000:
+                    pw *= pr
+                steps_taken += 1
+                val = pow(val, pw, n)
+                g = math.gcd(val - 1, n)
+                if 1 < g < n:
+                    recovered_p = g
+                    break
+                if g == n:
+                    break
+            if recovered_p:
                 break
 
     recovered_d = None

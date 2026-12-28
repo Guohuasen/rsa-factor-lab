@@ -120,13 +120,31 @@ def run_shor_simulation(n: int = 15, a: int = 7, q_bits: int | None = None, x0: 
     f2 = math.gcd(half_pow + 1, n) if nontrivial and half_pow is not None else None
     factors = sorted([f for f in (f1, f2) if f and 1 < f < n])
 
-    # Precompute sample coprime bases a for quick interactive switching
-    good_bases = []
-    for cand in range(2, min(n, 48)):
+    # Precompute coprime bases a that yield even period r and nontrivial square roots
+    def _order_mod(base: int, mod: int) -> int:
+        cur = 1
+        for step_i in range(1, mod + 1):
+            cur = (cur * base) % mod
+            if cur == 1:
+                return step_i
+        return 0
+
+    factoring_bases: list[int] = []
+    coprime_fallback: list[int] = []
+    for cand in range(2, min(n, 64)):
         if math.gcd(cand, n) == 1:
-            good_bases.append(cand)
-        if len(good_bases) >= 12:
+            coprime_fallback.append(cand)
+            rc = _order_mod(cand, n)
+            if rc > 0 and rc % 2 == 0:
+                hp = pow(cand, rc // 2, n)
+                if hp not in (1, n - 1):
+                    g1 = math.gcd(hp - 1, n)
+                    g2 = math.gcd(hp + 1, n)
+                    if (1 < g1 < n) or (1 < g2 < n):
+                        factoring_bases.append(cand)
+        if len(factoring_bases) >= 10:
             break
+    good_bases = factoring_bases if factoring_bases else coprime_fallback[:10]
 
     return {
         "n": n,

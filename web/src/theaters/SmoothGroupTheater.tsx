@@ -33,7 +33,7 @@ export const SmoothGroupTheater: React.FC<SmoothGroupTheaterProps> = ({ result, 
   const current = steps[Math.min(idx, Math.max(0, steps.length - 1))];
 
   const drawPolarScope = (canvas: HTMLCanvasElement | null, mode: 'p' | 'q' | 'n') => {
-    if (!canvas || steps.length === 0) return;
+    if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
@@ -45,6 +45,21 @@ export const SmoothGroupTheater: React.FC<SmoothGroupTheaterProps> = ({ result, 
     canvas.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
+
+    if (steps.length === 0) {
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '12px system-ui';
+      ctx.textAlign = 'center';
+      const emptyMsg =
+        result.status === 'prime'
+          ? '输入整数为素数，无需进行群阶坍缩搜索。'
+          : result.viz?.trivial_reason === 'even'
+          ? '预处理已直接分离偶数因子 2，无需迭代。'
+          : '暂无可绘制的群轨道步骤。';
+      ctx.fillText(emptyMsg, W * 0.5, H * 0.5);
+      ctx.textAlign = 'left';
+      return;
+    }
 
     const cx = W * 0.5;
     const cy = H * 0.52;
@@ -154,7 +169,7 @@ export const SmoothGroupTheater: React.FC<SmoothGroupTheaterProps> = ({ result, 
     } else {
       drawPolarScope(leftRef.current, 'n');
     }
-  });
+  }, [canXray, steps, idx, isPlus, result.n, result.status, result.viz?.trivial_reason, palette]);
 
   const pFactors: [number, number][] = isPlus ? crtInfo?.order_p_factors ?? [] : crtInfo?.p_minus_1_factors ?? [];
   const currentPrime = current?.prime ?? 1;

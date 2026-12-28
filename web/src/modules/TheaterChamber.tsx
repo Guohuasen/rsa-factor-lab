@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
   CheckCircle2,
@@ -107,9 +107,11 @@ export const TheaterChamber: React.FC<TheaterChamberProps> = ({ algorithms, exte
   const [knownP, setKnownP] = useState<string | null>(null);
   const [knownQ, setKnownQ] = useState<string | null>(null);
   const [profile, setProfile] = useState('visual_small');
+  const [sampleProfile, setSampleProfile] = useState<string | null>('visual_small');
   const [bits, setBits] = useState(24);
   const [seed, setSeed] = useState(42);
   const [xrayMode, setXrayMode] = useState(true);
+  const reqIdRef = useRef(0);
 
   // Tunable algorithm params (auto-scale with bit width unless manually overridden in the drawer)
   const [brent, setBrent] = useState(false);
@@ -135,6 +137,7 @@ export const TheaterChamber: React.FC<TheaterChamberProps> = ({ algorithms, exte
         useAutoParams?: boolean;
       }
     ) => {
+      const reqId = ++reqIdRef.current;
       setLoading(true);
       setError(null);
       try {
@@ -150,28 +153,36 @@ export const TheaterChamber: React.FC<TheaterChamberProps> = ({ algorithms, exte
           setQsB(auto.B);
           params = auto;
         } else {
+          const safeB1 = Number.isFinite(b1) && b1 >= 10 ? Math.min(20000, b1) : 250;
+          const safeCurves = Number.isFinite(curves) && curves >= 2 ? Math.min(100, curves) : 24;
+          const safeQsB = Number.isFinite(qsB) && qsB >= 15 ? Math.min(2000, qsB) : 80;
           params = {
             brent,
-            B1: targetAlgo === 'ecm' ? b1 : Math.max(b1, 1000),
-            curves,
-            B: qsB,
+            B1: targetAlgo === 'ecm' ? safeB1 : Math.max(safeB1, 1000),
+            curves: safeCurves,
+            B: safeQsB,
           };
         }
+        const safeSeed = Number.isFinite(opts?.targetSeed ?? seed) ? Number(opts?.targetSeed ?? seed) : 42;
         const res = await runFactor({
           n: targetN.trim(),
           algorithm: targetAlgo,
           params,
-          seed: opts?.targetSeed ?? seed,
+          seed: safeSeed,
           time_limit: 4.0,
           max_ops: 1_500_000,
-          known_p: opts?.kp ?? knownP,
-          known_q: opts?.kq ?? knownQ,
+          known_p: opts?.kp !== undefined ? opts.kp : knownP,
+          known_q: opts?.kq !== undefined ? opts.kq : knownQ,
         });
+        if (reqId !== reqIdRef.current) return;
         setResult(res);
       } catch (err: any) {
+        if (reqId !== reqIdRef.current) return;
         setError(err?.message || '分解执行失败');
       } finally {
-        setLoading(false);
+        if (reqId === reqIdRef.current) {
+          setLoading(false);
+        }
       }
     },
     [brent, b1, curves, qsB, seed, knownP, knownQ, bits, manualParams]
@@ -204,6 +215,7 @@ export const TheaterChamber: React.FC<TheaterChamberProps> = ({ algorithms, exte
     const { algorithm, sample, params, xray } = externalRequest;
     setAlgo(algorithm);
     setXrayMode(xray);
+    setManualParams(false);
     if (params?.brent !== undefined) setBrent(Boolean(params.brent));
     if (params?.B1 !== undefined) setB1(Number(params.B1));
     if (params?.curves !== undefined) setCurves(Number(params.curves));
@@ -214,6 +226,7 @@ export const TheaterChamber: React.FC<TheaterChamberProps> = ({ algorithms, exte
       setKnownQ(sample.q);
       setBits(sample.bits);
       setProfile(sample.profile);
+      setSampleProfile(sample.profile);
       setSeed(sample.seed);
       executeRun(sample.n, algorithm, {
         kp: sample.p,
@@ -225,10 +238,14 @@ export const TheaterChamber: React.FC<TheaterChamberProps> = ({ algorithms, exte
   }, [externalRequest]);
 
   const handleSelectAlgo = async (nextAlgo: AlgoId) => {
+    const reqId = ++reqIdRef.current;
+    setLoading(true);
+    setError(null);
     setAlgo(nextAlgo);
     setManualParams(false);
     const def = DEFAULT_PROFILE_FOR_ALGO[nextAlgo];
     setProfile(def.profile);
+    setSampleProfile(def.profile);
     setBits(def.bits);
     setSeed(def.seed);
     const auto = computeAutoParams(nextAlgo, def.bits);
@@ -238,12 +255,17 @@ export const TheaterChamber: React.FC<TheaterChamberProps> = ({ algorithms, exte
     setQsB(auto.B);
     try {
       const s = await generateSample(def.bits, def.profile, def.seed);
+      if (reqId !== reqIdRef.current) return;
       setNInput(s.n);
+      setBits(s.bits);
       setKnownP(s.p);
       setKnownQ(s.q);
       await executeRun(s.n, nextAlgo, { kp: s.p, kq: s.q, overrideParams: auto, targetSeed: def.seed });
     } catch (err: any) {
-      setError(err?.message || '样本生成失败');
+      if (reqId === reqIdRef.current) {
+        setError(err?.message || '样本生成失败');
+        setLoading(false);
+      }
     }
   };
 
@@ -260,16 +282,27 @@ export const TheaterChamber: React.FC<TheaterChamberProps> = ({ algorithms, exte
   };
 
   const handleGenerateAndRun = async () => {
-    const nextSeed = seed + 1;
+    const reqId = ++reqIdRef.current;
+    setLoading(true);
+    setError(null);
+    const nextSeed = (Number.isFinite(seed) ? seed : 42) + 1;
+    const safeBits = Math.max(14, Math.min(128, Number.isFinite(bits) && bits >= 14 ? Math.round(bits) : 24));
+    setBits(safeBits);
     setSeed(nextSeed);
     try {
-      const s = await generateSample(bits, profile, nextSeed);
+      const s = await generateSample(safeBits, profile, nextSeed);
+      if (reqId !== reqIdRef.current) return;
       setNInput(s.n);
+      setBits(s.bits);
+      setSampleProfile(s.profile);
       setKnownP(s.p);
       setKnownQ(s.q);
       await executeRun(s.n, algo, { kp: s.p, kq: s.q, targetSeed: nextSeed, useAutoParams: !manualParams });
     } catch (err: any) {
-      setError(err?.message || '样本生成失败');
+      if (reqId === reqIdRef.current) {
+        setError(err?.message || '样本生成失败');
+        setLoading(false);
+      }
     }
   };
 
@@ -356,6 +389,12 @@ export const TheaterChamber: React.FC<TheaterChamberProps> = ({ algorithms, exte
                 setNInput(e.target.value.replace(/[^0-9]/g, ''));
                 setKnownP(null);
                 setKnownQ(null);
+                setSampleProfile(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && nInput && !loading) {
+                  executeRun(nInput, algo);
+                }
               }}
               placeholder="输入任意十进制合数..."
               className="font-mono-num w-full bg-transparent text-xs text-slate-100 outline-none"
@@ -532,11 +571,19 @@ export const TheaterChamber: React.FC<TheaterChamberProps> = ({ algorithms, exte
                     ? palette.isDoc
                       ? 'bg-[#d4b06a]/18 text-[#f4e2b3] ring-1 ring-[#d4b06a]/45'
                       : 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/40'
+                    : result.status === 'prime'
+                    ? 'bg-sky-500/18 text-sky-200 ring-1 ring-sky-400/40'
                     : 'bg-amber-500/20 text-amber-200 ring-1 ring-amber-400/40'
                 }`}
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                {result.status === 'factored' ? '分解成功 · 已核验' : `预算终止 (${result.status})`}
+                {result.status === 'factored'
+                  ? '分解成功 · 已核验'
+                  : result.status === 'prime'
+                  ? '输入为素数 · 无需分解'
+                  : result.status === 'exhausted'
+                  ? '参数范围已穷尽 (exhausted)'
+                  : `预算终止 (${result.status})`}
               </span>
 
               {result.factors.length === 2 ? (
@@ -567,19 +614,25 @@ export const TheaterChamber: React.FC<TheaterChamberProps> = ({ algorithms, exte
             </div>
           </div>
 
+          {result.status === 'prime' && (
+            <div className="border-t border-slate-800/70 pt-1.5 text-[11px] text-sky-200/90 [text-wrap:pretty]">
+              Miller-Rabin 素性检验确认 N = {truncateBigInt(result.n, 28)} 为素数，不存在非平凡因子；可点击上方「换样本」或输入合数进行分解演示。
+            </div>
+          )}
+
           {result.status !== 'factored' && result.status !== 'prime' && (
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/70 pt-1.5 text-[11px] text-amber-200/90 [text-wrap:pretty]">
               <span>
                 当前 {result.bits}-bit 样本未在单次交互预算内完成分解（下方保留耗尽前的真实搜索轨迹）。{ALGO_SUITABLE_HINT[algo]}
               </span>
               <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                {MATCHED_ALGO_FOR_PROFILE[profile] && MATCHED_ALGO_FOR_PROFILE[profile].algo !== algo && (
+                {sampleProfile && MATCHED_ALGO_FOR_PROFILE[sampleProfile] && MATCHED_ALGO_FOR_PROFILE[sampleProfile].algo !== algo && (
                   <button
                     type="button"
-                    onClick={() => handleRunCurrentNWithAlgo(MATCHED_ALGO_FOR_PROFILE[profile].algo)}
+                    onClick={() => handleRunCurrentNWithAlgo(MATCHED_ALGO_FOR_PROFILE[sampleProfile].algo)}
                     className="cursor-pointer rounded-md border border-[#e3c37f]/50 bg-[#d4b06a]/18 px-2 py-0.5 text-[11px] font-semibold text-[#f4e2b3] transition hover:bg-[#d4b06a]/30"
                   >
-                    改用 {MATCHED_ALGO_FOR_PROFILE[profile].label} 分解此 N
+                    改用 {MATCHED_ALGO_FOR_PROFILE[sampleProfile].label} 分解此 N
                   </button>
                 )}
                 <button

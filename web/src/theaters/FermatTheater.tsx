@@ -23,7 +23,7 @@ export const FermatTheater: React.FC<FermatTheaterProps> = ({ result }) => {
     setIdx(0);
     setPlaying(steps.length > 1);
     setMorph(0);
-  }, [result.n, steps.length]);
+  }, [result.n, result.seed, result.status, steps.length]);
 
   const current = steps[Math.min(idx, Math.max(0, steps.length - 1))];
   const isFinalHit = Boolean(current?.is_square);
@@ -51,7 +51,7 @@ export const FermatTheater: React.FC<FermatTheaterProps> = ({ result }) => {
   // Left Canvas: Hyperbola & Perfect-Square Residual Proximity Wave
   useEffect(() => {
     const canvas = waveCanvasRef.current;
-    if (!canvas || steps.length === 0) return;
+    if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
@@ -63,6 +63,21 @@ export const FermatTheater: React.FC<FermatTheaterProps> = ({ result }) => {
     canvas.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
+
+    if (steps.length === 0) {
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '12px system-ui';
+      ctx.textAlign = 'center';
+      const emptyMsg =
+        result.status === 'prime'
+          ? '输入整数为素数，无需执行 Fermat 平方差搜索。'
+          : result.viz?.trivial_even || result.viz?.trivial_reason === 'even'
+          ? '预处理已直接分离偶数因子 2，无需构造奇合数平方差。'
+          : '暂无可绘制的 Fermat 迭代步骤。';
+      ctx.fillText(emptyMsg, W * 0.5, H * 0.5);
+      ctx.textAlign = 'left';
+      return;
+    }
 
     const padL = 44;
     const padR = 20;
@@ -134,7 +149,7 @@ export const FermatTheater: React.FC<FermatTheaterProps> = ({ result }) => {
     ctx.fillStyle = '#cbd5e1';
     ctx.font = '11px system-ui';
     ctx.fillText('双曲线 y = √(a² − N) 距整点的小数残差（触底 0.0 即命中完全平方）', padL, 18);
-  }, [steps, idx]);
+  }, [steps, idx, result.status, result.viz?.trivial_even, result.viz?.trivial_reason]);
 
   // Right Canvas: Live Geometric Area Morph a² - b² -> (a - b) × (a + b)
   useEffect(() => {
@@ -152,14 +167,30 @@ export const FermatTheater: React.FC<FermatTheaterProps> = ({ result }) => {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
 
-    // Visual ratio b/a clamped to [0.16, 0.44] for crisp architectural geometry even when p & q are super close!
-    let ratio = 0.28;
-    if (current) {
-      const aNum = Number(BigInt(current.a) > 10n ** 12n ? BigInt(current.a) >> 32n : BigInt(current.a));
-      const bNum = Number(BigInt(current.b) > 10n ** 12n ? BigInt(current.b) >> 32n : BigInt(current.b));
-      const raw = aNum > 0 ? bNum / aNum : 0.25;
-      ratio = Math.max(0.18, Math.min(0.42, raw > 0.01 ? raw : 0.22));
+    if (!current) {
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '12px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText(
+        result.status === 'prime'
+          ? '素数无非平凡因子矩形表示。'
+          : '偶数因子 2 已在预处理阶段分离。',
+        W * 0.5,
+        H * 0.5
+      );
+      ctx.textAlign = 'left';
+      return;
     }
+
+    // Visual ratio b/a clamped to [0.18, 0.42] using dynamic BigInt bit-shift (overflow-proof up to 512-bit!)
+    let ratio = 0.28;
+    const aVal = BigInt(current.a);
+    const bVal = BigInt(current.b);
+    const shift = BigInt(Math.max(0, aVal.toString(2).length - 44));
+    const aNum = Number(aVal >> shift);
+    const bNum = Number(bVal >> shift);
+    const raw = aNum > 0 ? bNum / aNum : 0.25;
+    ratio = Math.max(0.18, Math.min(0.42, raw > 0.01 ? raw : 0.22));
 
     const sizeA = Math.min(W * 0.50, H * 0.62, 200);
     const sizeB = sizeA * ratio;
@@ -237,7 +268,7 @@ export const FermatTheater: React.FC<FermatTheaterProps> = ({ result }) => {
       ctx.fillText('L 形面积 = a² − b² ≈ N（命中完全平方时重组为 p × q 矩形）', W * 0.5, H - 14);
     }
     ctx.textAlign = 'left';
-  }, [current, morph, isFinalHit, result.factors]);
+  }, [current, morph, isFinalHit, result.factors, result.status]);
 
   return (
     <div className="flex flex-col gap-3">

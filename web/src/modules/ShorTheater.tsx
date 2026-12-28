@@ -7,6 +7,16 @@ import { SceneChrome } from '../components/SceneChrome';
 import { useTheme } from '../lib/theme';
 
 const PRESET_NS = [15, 21, 33, 35, 55, 77, 91, 143];
+const PRESET_DEFAULT_A: Record<number, number> = {
+  15: 7,
+  21: 2,
+  33: 5,
+  35: 2,
+  55: 2,
+  77: 2,
+  91: 2,
+  143: 5,
+};
 
 interface ShorTheaterProps {
   externalParams?: { nonce: number; n: number; a: number } | null;
@@ -25,12 +35,15 @@ export const ShorTheater: React.FC<ShorTheaterProps> = ({ externalParams }) => {
   const modCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const phasorCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const specCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const reqIdRef = useRef(0);
 
   const execute = async (n = nVal, a = aVal, offset = x0) => {
+    const reqId = ++reqIdRef.current;
     setLoading(true);
     setError(null);
     try {
       const res = await runShor({ n, a, x0: offset });
+      if (reqId !== reqIdRef.current) return;
       setData(res);
       if (res.top_peaks && res.top_peaks.length > 0) {
         setProbeK(res.top_peaks[0].k);
@@ -38,9 +51,12 @@ export const ShorTheater: React.FC<ShorTheaterProps> = ({ externalParams }) => {
         setProbeK(0);
       }
     } catch (err: any) {
+      if (reqId !== reqIdRef.current) return;
       setError(err?.message || '量子模拟计算失败');
     } finally {
-      setLoading(false);
+      if (reqId === reqIdRef.current) {
+        setLoading(false);
+      }
     }
   };
 
@@ -59,7 +75,7 @@ export const ShorTheater: React.FC<ShorTheaterProps> = ({ externalParams }) => {
   // 1. Draw Periodic Modular Exponentiation f(x) = a^x mod N
   useEffect(() => {
     const canvas = modCanvasRef.current;
-    if (!canvas || !data?.fx_preview?.length) return;
+    if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
@@ -71,6 +87,7 @@ export const ShorTheater: React.FC<ShorTheaterProps> = ({ externalParams }) => {
     canvas.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
+    if (!data?.fx_preview?.length) return;
 
     const preview = data.fx_preview.slice(0, 48);
     const collapsedSet = new Set(data.collapsed_xs ?? []);
@@ -134,7 +151,7 @@ export const ShorTheater: React.FC<ShorTheaterProps> = ({ externalParams }) => {
   // 2. Draw Geometric Tip-to-Tail Complex Phasor Walk at Selected Frequency k
   useEffect(() => {
     const canvas = phasorCanvasRef.current;
-    if (!canvas || !data?.collapsed_xs?.length || !data.q_size) return;
+    if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
@@ -146,6 +163,7 @@ export const ShorTheater: React.FC<ShorTheaterProps> = ({ externalParams }) => {
     canvas.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
+    if (!data?.collapsed_xs?.length || !data.q_size) return;
 
     const cx = W * 0.5;
     const cy = H * 0.54;
@@ -258,7 +276,7 @@ export const ShorTheater: React.FC<ShorTheaterProps> = ({ externalParams }) => {
   // 3. Draw Full-Width QFT Measurement Probability Spectrum P(k) = |alpha_k|^2
   useEffect(() => {
     const canvas = specCanvasRef.current;
-    if (!canvas || !data?.spectrum?.length) return;
+    if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
@@ -270,6 +288,7 @@ export const ShorTheater: React.FC<ShorTheaterProps> = ({ externalParams }) => {
     canvas.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
+    if (!data?.spectrum?.length) return;
 
     const spec = data.spectrum;
     const padL = 44;
@@ -365,7 +384,7 @@ export const ShorTheater: React.FC<ShorTheaterProps> = ({ externalParams }) => {
                 key={val}
                 type="button"
                 onClick={() => {
-                  const defaultA = val === 15 ? 7 : val === 21 ? 2 : 2;
+                  const defaultA = PRESET_DEFAULT_A[val] ?? 2;
                   setNVal(val);
                   setAVal(defaultA);
                   execute(val, defaultA, 0);

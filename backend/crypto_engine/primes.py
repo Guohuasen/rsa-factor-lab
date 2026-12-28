@@ -145,12 +145,18 @@ def generate_semiprime(bits: int, profile: str = "balanced", seed: int = 42) -> 
         if profile == "close":
             lower = math.isqrt(1 << (bits - 1)) + 1
             upper = math.isqrt((1 << bits) - 1)
-            # Scale prime gap to ~12..18 * N^(1/4) so Fermat takes ~16..40 genuine visible steps
-            fourth_root = max(8, math.isqrt(lower))
-            min_gap = max(12, 11 * fourth_root)
-            max_gap = max(min_gap + 16, min((upper - lower) // 4, 17 * fourth_root))
-            p = _next_prime(rng.randrange(lower, max(lower + 2, upper - max_gap)))
-            q = _next_prime(p + rng.randrange(min_gap, max_gap))
+            span = max(4, upper - lower)
+            # Scale prime gap to ~11..17 * N^(1/4) when bit width allows, clamped safely for small bits (12..22b)
+            fourth_root = max(2, math.isqrt(lower))
+            gap_cap = max(4, span // 2)
+            max_gap = min(gap_cap, max(6, 17 * fourth_root))
+            min_gap = min(max(2, max_gap // 2), max(2, 11 * fourth_root))
+            if max_gap <= min_gap:
+                max_gap = min_gap + 2
+            p_hi = max(lower + 2, upper - max_gap)
+            p_lo = lower if p_hi > lower + 1 else max(3, lower - gap_cap // 2)
+            p = _next_prime(rng.randrange(p_lo, max(p_lo + 2, p_hi)))
+            q = _next_prime(p + rng.randrange(min_gap, max_gap + 1))
         elif profile == "small":
             pbits = max(6, min(18, bits // 3))
             qbits = bits - pbits

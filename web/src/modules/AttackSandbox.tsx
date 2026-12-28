@@ -39,26 +39,41 @@ export const AttackSandbox: React.FC<AttackSandboxProps> = ({ externalMode }) =>
 
   const networkCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const wienerCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const reqIdRef = useRef(0);
 
-  const executeActive = async (mode = submode, customSeed = seed) => {
+  const executeActive = async (
+    mode = submode,
+    customSeed = seed,
+    overrideWeakness?: 'close' | 'smooth'
+  ) => {
+    const reqId = ++reqIdRef.current;
+    const safeFleet = Math.max(8, Math.min(20, Number.isFinite(fleetSize) && fleetSize >= 8 ? Math.round(fleetSize) : 16));
+    const safeBits = Math.max(48, Math.min(128, Number.isFinite(bits) && bits >= 48 ? Math.round(bits) : 64));
+    const effWeakness = overrideWeakness ?? weakness;
     setLoading(true);
     setError(null);
     try {
       if (mode === 'batch_gcd') {
-        const res = await runBatchGcd({ fleet_size: fleetSize, bits, seed: customSeed, plaintext });
+        const res = await runBatchGcd({ fleet_size: safeFleet, bits: safeBits, seed: customSeed, plaintext });
+        if (reqId !== reqIdRef.current) return;
         setBatchRes(res);
         setSelectedNodeId(res.intercept_demo?.target_id ?? null);
       } else if (mode === 'wiener') {
-        const res = await runWiener({ bits: Math.max(64, bits), seed: customSeed, plaintext });
+        const res = await runWiener({ bits: Math.max(64, safeBits), seed: customSeed, plaintext });
+        if (reqId !== reqIdRef.current) return;
         setWienerRes(res);
       } else {
-        const res = await runWeakExploit({ weakness, bits: Math.max(64, bits), seed: customSeed, plaintext });
+        const res = await runWeakExploit({ weakness: effWeakness, bits: Math.max(64, safeBits), seed: customSeed, plaintext });
+        if (reqId !== reqIdRef.current) return;
         setWeakRes(res);
       }
     } catch (err: any) {
+      if (reqId !== reqIdRef.current) return;
       setError(err?.message || '攻击演练执行失败');
     } finally {
-      setLoading(false);
+      if (reqId === reqIdRef.current) {
+        setLoading(false);
+      }
     }
   };
 
@@ -465,7 +480,11 @@ export const AttackSandbox: React.FC<AttackSandboxProps> = ({ externalMode }) =>
           {submode === 'weak' && (
             <select
               value={weakness}
-              onChange={(e) => setWeakness(e.target.value as 'close' | 'smooth')}
+              onChange={(e) => {
+                const nextW = e.target.value as 'close' | 'smooth';
+                setWeakness(nextW);
+                executeActive('weak', seed, nextW);
+              }}
               className="rounded-xl border border-slate-700/80 bg-slate-950/90 px-3 py-2 text-slate-200 outline-none"
             >
               <option value="close">参数类型：相近素因子（适用 Fermat）</option>

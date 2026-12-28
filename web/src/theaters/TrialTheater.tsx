@@ -24,7 +24,7 @@ export const TrialTheater: React.FC<TrialTheaterProps> = ({ result }) => {
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || steps.length === 0) return;
+    if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
@@ -36,6 +36,21 @@ export const TrialTheater: React.FC<TrialTheaterProps> = ({ result }) => {
     canvas.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
+
+    if (steps.length === 0) {
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '12px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText(
+        result.status === 'prime'
+          ? '输入整数为素数，无需执行试除。'
+          : '暂无可绘制的试除余数采样点。',
+        W * 0.5,
+        H * 0.5
+      );
+      ctx.textAlign = 'left';
+      return;
+    }
 
     const padL = 46;
     const padR = 20;
@@ -97,7 +112,7 @@ export const TrialTheater: React.FC<TrialTheaterProps> = ({ result }) => {
     ctx.fillStyle = '#e2e8f0';
     ctx.font = '11px system-ui';
     ctx.fillText('试除归一化余数谱 (N mod d) / d —— 呈现锯齿谐波，命中素因子时垂直归零', padL, 18);
-  }, [steps, idx]);
+  }, [steps, idx, result.status]);
 
   return (
     <div className="flex flex-col gap-3">

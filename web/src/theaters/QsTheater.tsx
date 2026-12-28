@@ -63,7 +63,18 @@ export const QsTheater: React.FC<QsTheaterProps> = ({ result }) => {
       ctx.fillStyle = '#94a3b8';
       ctx.font = '12px system-ui';
       ctx.textAlign = 'center';
-      ctx.fillText('当前预算在完成首个筛分区间前即已终止，暂无可绘制的筛分采样点。', W * 0.5, H * 0.5);
+      const reason = viz.trivial_reason;
+      const msg =
+        result.status === 'prime'
+          ? '输入整数为素数，无需执行二次筛分。'
+          : reason === 'even'
+          ? '预处理直接命中偶数因子 2，无需启动抛物线筛分。'
+          : reason === 'perfect_square'
+          ? '输入整数为完全平方数（N = (√N)²），开方预处理即完成分解。'
+          : reason === 'direct_divisor' || viz.direct_divisor
+          ? `构造因子基时已直接整除命中素因子 ${viz.direct_divisor ?? result.factors[0] ?? ''}，无需进入筛分阶段。`
+          : '当前预算在完成首个筛分区间前即已终止，暂无可绘制的筛分采样点。';
+      ctx.fillText(msg, W * 0.5, H * 0.5);
       ctx.textAlign = 'left';
       return;
     }
@@ -161,7 +172,7 @@ export const QsTheater: React.FC<QsTheaterProps> = ({ result }) => {
       padL,
       16
     );
-  }, [sieveSnap, primeStep, factorBase]);
+  }, [sieveSnap, primeStep, factorBase, result.status, result.factors, viz.trivial_reason, viz.direct_divisor]);
 
   // Reconstruct live GF(2) matrix state up to elimIdx
   const matrixState = useMemo(() => {
@@ -335,7 +346,13 @@ export const QsTheater: React.FC<QsTheaterProps> = ({ result }) => {
               </tbody>
             </table>
           ) : (
-            <p className="py-6 text-center text-xs text-slate-400">当前预算内尚未收集到足够的光滑关系，可适当调大光滑界 B 或预算。</p>
+            <p className="py-6 text-center text-xs text-slate-400">
+              {result.status === 'prime'
+                ? '输入整数为素数，无需构造 GF(2) 指数奇偶矩阵。'
+                : viz.trivial_reason || viz.direct_divisor
+                ? '已在预处理阶段直接分解完成，无需执行 GF(2) 高斯消元。'
+                : '当前预算内尚未收集到足够的光滑关系，可适当调大光滑界 B 或预算。'}
+            </p>
           )}
         </div>
 
