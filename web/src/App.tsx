@@ -113,7 +113,7 @@ export const App: React.FC = () => {
               : 'border-slate-800/80 bg-[#050811]/92'
           }`}
         >
-          <div className="mx-auto flex max-w-[1520px] flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-3 py-2 xl:flex-nowrap xl:px-4">
+          <div id="app-header-row" className="mx-auto flex max-w-[1520px] flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-3 py-2 xl:flex-nowrap xl:px-4">
             {/* Brand */}
             <div className="flex shrink-0 items-center gap-2">
               <div
@@ -185,7 +185,7 @@ export const App: React.FC = () => {
             </nav>
 
             {/* Right Controls: All accessible & never clipped at 1024px even in Projector Mode */}
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div id="app-header-actions" className="flex flex-wrap items-center gap-1.5">
               <button
                 id="intro-film-btn"
                 type="button"

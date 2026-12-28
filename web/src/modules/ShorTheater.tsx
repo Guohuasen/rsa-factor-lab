@@ -274,12 +274,14 @@ export const ShorTheater: React.FC<ShorTheaterProps> = ({ externalParams }) => {
     const spec = data.spectrum;
     const padL = 44;
     const padR = 16;
-    const padT = 26;
-    const padB = 26;
+    const padT = 22;
+    const padB = 24;
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
     const maxP = Math.max(...spec.map((s) => s.prob), 0.05);
     const barW = Math.max(1.5, plotW / spec.length - 0.6);
+
+    const peakLabelCandidates: Array<{ k: number; cx: number; y: number; text: string; priority: boolean }> = [];
 
     spec.forEach((s, i) => {
       const bx = padL + (i / spec.length) * plotW;
@@ -299,11 +301,34 @@ export const ShorTheater: React.FC<ShorTheaterProps> = ({ externalParams }) => {
       ctx.fillRect(bx, padT + plotH - bh, barW, bh);
 
       if (s.is_peak && s.k > 0) {
-        ctx.fillStyle = palette.textMain;
-        ctx.font = 'bold 10px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(`k=${s.k}`, bx + barW * 0.5, padT + plotH - bh - 5);
+        peakLabelCandidates.push({
+          k: s.k,
+          cx: bx + barW * 0.5,
+          y: Math.max(12, padT + plotH - bh - 6),
+          text: `k=${s.k}`,
+          priority: isProbed,
+        });
       }
+    });
+
+    // Draw peak labels with horizontal collision guard (probed frequency always gets priority)
+    ctx.font = 'bold 10px monospace';
+    ctx.textAlign = 'center';
+    const placed: Array<{ l: number; r: number }> = [];
+    const orderedCandidates = [
+      ...peakLabelCandidates.filter((c) => c.priority),
+      ...peakLabelCandidates.filter((c) => !c.priority),
+    ];
+    orderedCandidates.forEach((c) => {
+      const tw = ctx.measureText(c.text).width;
+      const half = tw * 0.5 + 3;
+      const clampedCx = Math.max(padL + half, Math.min(W - padR - half, c.cx));
+      const l = clampedCx - half;
+      const r = clampedCx + half;
+      if (!c.priority && placed.some((p) => l < p.r && r > p.l)) return;
+      placed.push({ l, r });
+      ctx.fillStyle = c.priority ? palette.pColor : palette.textMain;
+      ctx.fillText(c.text, clampedCx, c.y);
     });
 
     ctx.textAlign = 'left';
@@ -312,9 +337,6 @@ export const ShorTheater: React.FC<ShorTheaterProps> = ({ externalParams }) => {
     ctx.fillText(`P(k)`, 8, padT + 10);
     ctx.fillText(`0`, padL, H - 8);
     ctx.fillText(`Q=${data.q_size}`, padL + plotW - 36, H - 8);
-    ctx.fillStyle = palette.textMain;
-    ctx.font = '11px system-ui';
-    ctx.fillText('量子傅里叶变换测量概率谱 P(k) = |αₖ|²（点击或拖动下方滑块探测任意频率 k）', padL, 15);
   }, [data, probeK, palette]);
 
   const handleSpecClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -404,9 +426,21 @@ export const ShorTheater: React.FC<ShorTheaterProps> = ({ externalParams }) => {
         </div>
       </div>
 
-      {/* Bottom Full-Width QFT Spectrum + Interactive Frequency Scrubber */}
+      {/* Bottom Full-Width QFT Spectrum + Dedicated In-Flow Header + Interactive Frequency Scrubber */}
       <div className="stage-surface flex flex-col gap-2 rounded-2xl p-3">
-        <div className="h-[195px] w-full cursor-crosshair">
+        <div
+          id="shor-spectrum-header"
+          className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-1 text-xs leading-snug"
+        >
+          <span className="inline-flex flex-wrap items-baseline gap-1.5 font-semibold text-slate-100">
+            <span>量子傅里叶变换测量概率谱</span>
+            <MathTex tex="P(k) = |\alpha_k|^2" className="text-cyan-200" />
+          </span>
+          <span className="text-[11px] text-slate-400">
+            （点击柱状图或拖动下方滑块探测任意频率 k）
+          </span>
+        </div>
+        <div className="h-[185px] w-full cursor-crosshair">
           <canvas ref={specCanvasRef} onClick={handleSpecClick} className="h-full w-full" />
         </div>
 

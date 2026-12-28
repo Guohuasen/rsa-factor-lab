@@ -41,6 +41,21 @@ const ALGO_COLORS: Record<string, number> = {
   trial: 0xf59e0b,
 };
 
+interface TerrainAxisAnchor {
+  id: string;
+  label: string;
+  color: string;
+  pos: THREE.Vector3;
+}
+
+const TERRAIN_AXIS_ANCHORS: TerrainAxisAnchor[] = [
+  { id: 'bits-min', label: '32 bit', color: '#e3c37f', pos: new THREE.Vector3(-3.3, -1.12, 2.75) },
+  { id: 'bits-max', label: '2048 bit', color: '#e3c37f', pos: new THREE.Vector3(2.85, -1.12, 2.95) },
+  { id: 'vuln-low', label: '平衡强密钥', color: '#73bdf2', pos: new THREE.Vector3(3.45, -1.12, -2.55) },
+  { id: 'vuln-high', label: '结构弱缺陷', color: '#e87a6e', pos: new THREE.Vector3(3.45, -1.12, 2.1) },
+  { id: 'log-ops', label: 'log₂(ops)', color: '#e2e8f0', pos: new THREE.Vector3(-3.3, 2.35, -2.7) },
+];
+
 export const ArenaChamber: React.FC<ArenaChamberProps> = ({ algorithms, externalSample }) => {
   const { palette } = useTheme();
   const [nInput, setNInput] = useState('');
@@ -58,6 +73,9 @@ export const ArenaChamber: React.FC<ArenaChamberProps> = ({ algorithms, external
 
   const streamCleanupRef = useRef<(() => void) | null>(null);
   const terrainMountRef = useRef<HTMLDivElement | null>(null);
+  const labelPillRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const leaderLineRefs = useRef<Array<SVGLineElement | null>>([]);
+  const anchorDotRefs = useRef<Array<SVGCircleElement | null>>([]);
   const threeRef = useRef<{
     scene: THREE.Scene;
     camera: THREE.PerspectiveCamera;
@@ -207,11 +225,65 @@ export const ArenaChamber: React.FC<ArenaChamberProps> = ({ algorithms, external
 
     threeRef.current = { scene, camera, renderer, controls, meshGroup, autoRotate: true };
 
+    const smoothed = TERRAIN_AXIS_ANCHORS.map(() => ({ x: 0, y: 0, ready: false }));
+    const tmpVec = new THREE.Vector3();
+
+    const clampBox = (pt: { x: number; y: number }, w: number, h: number, W: number, H: number) => {
+      const pad = 10;
+      pt.x = Math.max(w * 0.5 + pad, Math.min(W - w * 0.5 - pad, pt.x));
+      pt.y = Math.max(h * 0.5 + pad, Math.min(H - h * 0.5 - pad, pt.y));
+    };
+
+    const separateBoxes = (
+      boxes: Array<{ x: number; y: number; ax: number; ay: number; w: number; h: number }>,
+      W: number,
+      H: number,
+      passes: number
+    ) => {
+      const gapX = 8;
+      const gapY = 6;
+      for (let pass = 0; pass < passes; pass++) {
+        let moved = false;
+        for (let i = 0; i < boxes.length; i++) {
+          for (let j = i + 1; j < boxes.length; j++) {
+            const a = boxes[i];
+            const b = boxes[j];
+            const reqX = (a.w + b.w) * 0.5 + gapX;
+            const reqY = (a.h + b.h) * 0.5 + gapY;
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const ovX = reqX - Math.abs(dx);
+            const ovY = reqY - Math.abs(dy);
+            if (ovX > 0 && ovY > 0) {
+              moved = true;
+              if (ovY <= ovX * 1.2) {
+                const dir = Math.abs(dy) > 1.5 ? Math.sign(dy) : b.ay >= a.ay ? 1 : -1;
+                const push = ovY * 0.52;
+                a.y -= dir * push;
+                b.y += dir * push;
+              } else {
+                const dir = Math.abs(dx) > 1.5 ? Math.sign(dx) : b.ax >= a.ax ? 1 : -1;
+                const push = ovX * 0.52;
+                a.x -= dir * push;
+                b.x += dir * push;
+              }
+              clampBox(a, a.w, a.h, W, H);
+              clampBox(b, b.w, b.h, W, H);
+            }
+          }
+        }
+        if (!moved) break;
+      }
+    };
+
     const ro = new ResizeObserver(() => {
       if (!container) return;
       camera.aspect = container.clientWidth / Math.max(1, container.clientHeight);
       camera.updateProjectionMatrix();
       renderer.setSize(container.clientWidth, container.clientHeight);
+      smoothed.forEach((s) => {
+        s.ready = false;
+      });
     });
     ro.observe(container);
 
@@ -224,6 +296,81 @@ export const ArenaChamber: React.FC<ArenaChamberProps> = ({ algorithms, external
       }
       controls.update();
       renderer.render(scene, camera);
+
+      // Project 3D axis anchors into 2D screen-space callouts with deterministic anti-overlap
+      const W = container.clientWidth;
+      const H = container.clientHeight;
+      if (W > 40 && H > 40) {
+        meshGroup.updateWorldMatrix(true, false);
+        const cx = W * 0.5;
+        const cy = H * 0.5;
+        const targets = TERRAIN_AXIS_ANCHORS.map((anchor, idx) => {
+          tmpVec.copy(anchor.pos).applyMatrix4(meshGroup.matrixWorld).project(camera);
+          const ax = (tmpVec.x * 0.5 + 0.5) * W;
+          const ay = (-tmpVec.y * 0.5 + 0.5) * H;
+          const pill = labelPillRefs.current[idx];
+          const w = pill?.offsetWidth || 78;
+          const h = pill?.offsetHeight || 24;
+          const ox = ax - cx;
+          const oy = ay - cy;
+          const olen = Math.hypot(ox, oy) || 1;
+          const shift = anchor.id === 'log-ops' ? 14 : 18;
+          const box = {
+            x: ax + (ox / olen) * shift,
+            y: ay + (oy / olen) * shift,
+            ax,
+            ay,
+            w,
+            h,
+          };
+          clampBox(box, w, h, W, H);
+          return box;
+        });
+
+        separateBoxes(targets, W, H, 14);
+
+        const rendered = targets.map((t, idx) => {
+          const s = smoothed[idx];
+          if (!s.ready) {
+            s.x = t.x;
+            s.y = t.y;
+            s.ready = true;
+          } else {
+            s.x += (t.x - s.x) * 0.26;
+            s.y += (t.y - s.y) * 0.26;
+          }
+          return { x: s.x, y: s.y, ax: t.ax, ay: t.ay, w: t.w, h: t.h };
+        });
+
+        // Final light separation on damped positions prevents mid-transition cross-over
+        separateBoxes(rendered, W, H, 4);
+
+        rendered.forEach((b, idx) => {
+          smoothed[idx].x = b.x;
+          smoothed[idx].y = b.y;
+          const pill = labelPillRefs.current[idx];
+          if (pill) {
+            pill.style.transform = `translate3d(${(b.x - b.w * 0.5).toFixed(1)}px, ${(b.y - b.h * 0.5).toFixed(1)}px, 0)`;
+            pill.style.opacity = '1';
+          }
+          const clampedAx = Math.max(4, Math.min(W - 4, b.ax));
+          const clampedAy = Math.max(4, Math.min(H - 4, b.ay));
+          const dot = anchorDotRefs.current[idx];
+          if (dot) {
+            dot.setAttribute('cx', clampedAx.toFixed(1));
+            dot.setAttribute('cy', clampedAy.toFixed(1));
+          }
+          const line = leaderLineRefs.current[idx];
+          if (line) {
+            const dist = Math.hypot(b.x - clampedAx, b.y - clampedAy);
+            line.setAttribute('x1', clampedAx.toFixed(1));
+            line.setAttribute('y1', clampedAy.toFixed(1));
+            line.setAttribute('x2', b.x.toFixed(1));
+            line.setAttribute('y2', b.y.toFixed(1));
+            line.setAttribute('opacity', dist > 10 ? '0.7' : '0');
+          }
+        });
+      }
     };
     animate();
 
@@ -370,41 +517,6 @@ export const ArenaChamber: React.FC<ArenaChamberProps> = ({ algorithms, external
       );
       orb.position.set(x, y + 0.25, z);
       st.meshGroup.add(orb);
-    });
-
-    // Compact 3D Axis Labels spaced at outer endpoints to prevent sprite collisions during rotation
-    const makeAxisSprite = (label: string, color: string) => {
-      const c = document.createElement('canvas');
-      c.width = 256;
-      c.height = 64;
-      const g = c.getContext('2d')!;
-      g.fillStyle = 'rgba(6, 8, 16, 0.84)';
-      g.fillRect(8, 12, 240, 40);
-      g.strokeStyle = color;
-      g.lineWidth = 2;
-      g.strokeRect(8, 12, 240, 40);
-      g.fillStyle = color;
-      g.font = 'bold 22px monospace';
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillText(label, 128, 33);
-      const tex = new THREE.CanvasTexture(c);
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: true }));
-      sp.scale.set(1.22, 0.30, 1);
-      return sp;
-    };
-
-    const labels: Array<[string, string, number, number, number]> = [
-      ['32 bit', '#e3c37f', -width * 0.42, -1.2, depth * 0.5 + 0.65],
-      ['2048 bit', '#e3c37f', width * 0.28, -1.2, depth * 0.5 + 0.65],
-      ['平衡强密钥', '#73bdf2', width * 0.5 + 1.15, -1.2, -depth * 0.35],
-      ['结构弱缺陷', '#e87a6e', width * 0.5 + 1.15, -1.2, depth * 0.26],
-      ['log₂(ops)', '#e2e8f0', -width * 0.5 - 0.65, 2.35, -depth * 0.5 - 0.2],
-    ];
-    labels.forEach(([txt, col, lx, ly, lz]) => {
-      const sp = makeAxisSprite(txt, col);
-      sp.position.set(lx, ly, lz);
-      st.meshGroup.add(sp);
     });
   }, [landscape, showShorPlane]);
 
@@ -629,7 +741,52 @@ export const ArenaChamber: React.FC<ArenaChamberProps> = ({ algorithms, external
             </div>
           </div>
 
-          <div ref={terrainMountRef} className="min-h-0 w-full flex-1 cursor-grab active:cursor-grabbing" />
+          <div className="relative min-h-0 w-full flex-1 overflow-hidden">
+            <div ref={terrainMountRef} className="h-full w-full cursor-grab active:cursor-grabbing" />
+            {/* Projected 2D Axis Callouts with hairline leader connectors (anti-overlap across 360° orbit) */}
+            <svg
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-10 h-full w-full overflow-visible"
+            >
+              {TERRAIN_AXIS_ANCHORS.map((a, idx) => (
+                <g key={a.id}>
+                  <line
+                    ref={(el) => {
+                      leaderLineRefs.current[idx] = el;
+                    }}
+                    stroke={a.color}
+                    strokeWidth="1.2"
+                    strokeDasharray="3 2.5"
+                    opacity="0"
+                  />
+                  <circle
+                    ref={(el) => {
+                      anchorDotRefs.current[idx] = el;
+                    }}
+                    r="3"
+                    fill={a.color}
+                    stroke="#060810"
+                    strokeWidth="1"
+                  />
+                </g>
+              ))}
+            </svg>
+            <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
+              {TERRAIN_AXIS_ANCHORS.map((a, idx) => (
+                <div
+                  key={a.id}
+                  data-terrain-label={a.id}
+                  ref={(el) => {
+                    labelPillRefs.current[idx] = el;
+                  }}
+                  style={{ borderColor: a.color, color: a.color, opacity: 0 }}
+                  className="font-mono-num absolute top-0 left-0 whitespace-nowrap rounded-md border bg-[#060810]/88 px-2 py-0.5 text-[11px] font-bold shadow-sm will-change-transform"
+                >
+                  {a.label}
+                </div>
+              ))}
+            </div>
+          </div>
 
           {/* Dedicated In-Flow Bottom Legend (never overlapped by rotating 3D axis sprites) */}
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-800/75 bg-slate-950/92 px-4 py-2.5 text-[11px]">

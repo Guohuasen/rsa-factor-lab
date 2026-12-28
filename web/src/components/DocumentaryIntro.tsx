@@ -89,12 +89,15 @@ export const DocumentaryIntro: React.FC<DocumentaryIntroProps> = ({ open, onClos
   const [chapIdx, setChapIdx] = useState(0);
   const [progress, setProgress] = useState(0);
   const [playing, setPlaying] = useState(true);
+  const [useCompactLabels, setUseCompactLabels] = useState(false);
 
   const modalRef = useRef<HTMLDivElement | null>(null);
   const playBtnRef = useRef<HTMLButtonElement | null>(null);
   const prevBtnRef = useRef<HTMLButtonElement | null>(null);
   const nextBtnRef = useRef<HTMLButtonElement | null>(null);
   const chapterBtnRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const timelineRef = useRef<HTMLDivElement | null>(null);
+  const measureRowRef = useRef<HTMLDivElement | null>(null);
   const prevFocusRef = useRef<HTMLElement | null>(null);
 
   const isFinished = chapIdx === CHAPTERS.length - 1 && progress >= 1 && !playing;
@@ -152,6 +155,43 @@ export const DocumentaryIntro: React.FC<DocumentaryIntroProps> = ({ open, onClos
       playBtnRef.current?.focus();
     });
     return () => cancelAnimationFrame(id);
+  }, [open]);
+
+  // Measure actual rendered long-label width vs timeline slot width so labels switch cleanly
+  // between full names and short labels without ever showing ellipsis in any font/mode.
+  useEffect(() => {
+    if (!open) return;
+    const timelineEl = timelineRef.current;
+    const measureEl = measureRowRef.current;
+    if (!timelineEl || !measureEl) return;
+
+    const recheckFit = () => {
+      const spans = Array.from(measureEl.children) as HTMLElement[];
+      if (!spans.length) return;
+      const maxLongW = Math.max(...spans.map((el) => el.getBoundingClientRect().width));
+      const style = window.getComputedStyle(timelineEl);
+      const gap = parseFloat(style.columnGap || style.gap) || 8;
+      const padX = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+      const usableW = timelineEl.clientWidth - padX - gap * (CHAPTERS.length - 1);
+      const slotW = usableW / CHAPTERS.length - 4;
+      setUseCompactLabels(slotW < maxLongW + 2);
+    };
+
+    recheckFit();
+    const rafId = requestAnimationFrame(recheckFit);
+    const ro = new ResizeObserver(recheckFit);
+    ro.observe(timelineEl);
+    const mo = new MutationObserver(recheckFit);
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-projector', 'style', 'class'] });
+    window.addEventListener('resize', recheckFit);
+    document.fonts?.ready?.then(recheckFit).catch(() => {});
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      ro.disconnect();
+      mo.disconnect();
+      window.removeEventListener('resize', recheckFit);
+    };
   }, [open]);
 
   // Guard against auto-play or state update disabling the currently focused Prev/Next button
@@ -531,109 +571,132 @@ export const DocumentaryIntro: React.FC<DocumentaryIntroProps> = ({ open, onClos
         </p>
       </div>
 
-      {/* Bottom Controls: 2 clean rows on mobile (<640px) with full chapter labels; natural left-to-right desktop row (>=640px) */}
-      <div className="mx-auto grid w-full max-w-[1440px] shrink-0 grid-cols-[1fr_auto] items-center gap-x-2 gap-y-2 border-t border-[#d4b06a]/20 pt-2 sm:flex sm:items-center sm:justify-between">
-        {/* Mobile-only current chapter full readable label */}
-        <div className="col-span-2 order-1 flex items-center justify-between text-[11px] text-[#e3c37f] sm:hidden">
-          <span className="font-mono-num">
-            第 {chapIdx + 1} / {CHAPTERS.length} 章 · {chap.titleZh.split('：')[0]}
-          </span>
-          <span className="font-mono-num text-[#9d9486]">{Math.round(progress * 100)}%</span>
-        </div>
+      {/* Bottom Controls: clean full-label or compact short-label strip with stable play-button width */}
+      <div className="mx-auto flex w-full max-w-[1440px] shrink-0 flex-col gap-1.5 border-t border-[#d4b06a]/20 pt-2">
+        {/* Compact-mode active chapter full title indicator (mobile & intermediate projector widths) */}
+        {useCompactLabels && (
+          <div className="flex items-center justify-between text-[11px] text-[#e3c37f]">
+            <span className="font-mono-num">
+              当前：第 {chapIdx + 1} / {CHAPTERS.length} 幕 · {chap.stamp} · {chap.titleZh.split('：')[0]}
+            </span>
+            <span className="font-mono-num text-[#9d9486]">{Math.round(progress * 100)}%</span>
+          </div>
+        )}
 
-        {/* Left: Playback Controls */}
-        <div className="order-3 flex shrink-0 items-center gap-1.5 sm:order-none">
-          <button
-            ref={prevBtnRef}
-            id="intro-prev-btn"
-            type="button"
-            onClick={() => goToChapter(chapIdx - 1)}
-            disabled={chapIdx === 0}
-            className={`cursor-pointer rounded-lg border border-[#d4b06a]/30 p-1.5 text-[#e3c37f] transition hover:bg-[#d4b06a]/12 disabled:cursor-not-allowed disabled:opacity-40 ${focusRing}`}
-            title="上一幕 (←)"
-            aria-label="上一幕"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-          <button
-            ref={playBtnRef}
-            id="intro-play-btn"
-            type="button"
-            onClick={handleTogglePlay}
-            className={`flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#d4b06a]/45 bg-[#d4b06a]/15 px-3 py-1.5 text-xs font-semibold text-[#f4e2b3] transition hover:bg-[#d4b06a]/25 ${focusRing}`}
-            title="播放/暂停 (Space)"
-          >
-            {playing ? (
-              <Pause className="h-3.5 w-3.5" />
-            ) : isFinished ? (
-              <RotateCcw className="h-3.5 w-3.5" />
-            ) : (
-              <Play className="h-3.5 w-3.5" />
-            )}
-            <span>{playing ? '暂停' : isFinished ? '重新播放' : '播放'}</span>
-          </button>
-          <button
-            ref={nextBtnRef}
-            id="intro-next-btn"
-            type="button"
-            onClick={() => goToChapter(chapIdx + 1)}
-            disabled={chapIdx === CHAPTERS.length - 1}
-            className={`cursor-pointer rounded-lg border border-[#d4b06a]/30 p-1.5 text-[#e3c37f] transition hover:bg-[#d4b06a]/12 disabled:cursor-not-allowed disabled:opacity-40 ${focusRing}`}
-            title="下一幕 (→)"
-            aria-label="下一幕"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
-        </div>
+        <div className="grid w-full grid-cols-[1fr_auto] items-center gap-x-2 gap-y-2 sm:flex sm:items-center sm:justify-between">
+          {/* Left: Playback Controls (play button reserves width for longest label "重新播放") */}
+          <div className="order-3 flex shrink-0 items-center gap-1.5 sm:order-none">
+            <button
+              ref={prevBtnRef}
+              id="intro-prev-btn"
+              type="button"
+              onClick={() => goToChapter(chapIdx - 1)}
+              disabled={chapIdx === 0}
+              className={`cursor-pointer rounded-lg border border-[#d4b06a]/30 p-1.5 text-[#e3c37f] transition hover:bg-[#d4b06a]/12 disabled:cursor-not-allowed disabled:opacity-40 ${focusRing}`}
+              title="上一幕 (←)"
+              aria-label="上一幕"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <button
+              ref={playBtnRef}
+              id="intro-play-btn"
+              type="button"
+              onClick={handleTogglePlay}
+              className={`flex min-w-[5.7rem] cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#d4b06a]/45 bg-[#d4b06a]/15 px-2.5 py-1.5 text-xs font-semibold text-[#f4e2b3] transition hover:bg-[#d4b06a]/25 ${focusRing}`}
+              title="播放/暂停 (Space)"
+            >
+              {playing ? (
+                <Pause className="h-3.5 w-3.5 shrink-0" />
+              ) : isFinished ? (
+                <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+              ) : (
+                <Play className="h-3.5 w-3.5 shrink-0" />
+              )}
+              <span>{playing ? '暂停' : isFinished ? '重新播放' : '播放'}</span>
+            </button>
+            <button
+              ref={nextBtnRef}
+              id="intro-next-btn"
+              type="button"
+              onClick={() => goToChapter(chapIdx + 1)}
+              disabled={chapIdx === CHAPTERS.length - 1}
+              className={`cursor-pointer rounded-lg border border-[#d4b06a]/30 p-1.5 text-[#e3c37f] transition hover:bg-[#d4b06a]/12 disabled:cursor-not-allowed disabled:opacity-40 ${focusRing}`}
+              title="下一幕 (→)"
+              aria-label="下一幕"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
 
-        {/* Center: 5 Chapter Timeline Bars */}
-        <div className="col-span-2 order-2 flex min-w-0 flex-1 items-center gap-1.5 sm:order-none sm:gap-2 sm:px-1">
-          {CHAPTERS.map((c, i) => {
-            const fillPct = i < chapIdx ? 100 : i === chapIdx ? Math.round(progress * 100) : 0;
-            const active = i === chapIdx;
-            return (
-              <button
-                key={c.id}
-                ref={(el) => {
-                  chapterBtnRefs.current[i] = el;
-                }}
-                type="button"
-                aria-current={active ? 'step' : undefined}
-                onClick={() => goToChapter(i)}
-                className={`group flex min-w-0 flex-1 cursor-pointer flex-col gap-1 rounded px-1 py-0.5 text-center sm:px-0.5 sm:text-left ${focusRing}`}
-              >
-                <span
-                  className={`font-mono-num block w-full truncate text-[11px] transition ${
-                    active ? 'font-bold text-[#f4e2b3]' : 'text-[#9d9486] group-hover:text-[#e3c37f]'
-                  }`}
-                >
-                  <span className="lg:hidden">{c.shortLabel}</span>
-                  <span className="hidden lg:inline">
-                    {c.stamp} · {c.titleZh.split('：')[0]}
-                  </span>
+          {/* Center: 5 Chapter Timeline Bars (switches uniformly to short labels when full names would truncate) */}
+          <div
+            ref={timelineRef}
+            id="intro-timeline-strip"
+            className="relative col-span-2 order-2 flex min-w-0 flex-1 items-center gap-1.5 sm:order-none sm:gap-2 sm:px-1"
+          >
+            {/* Invisible exact-font measurement probe for the 5 full labels */}
+            <div
+              ref={measureRowRef}
+              aria-hidden="true"
+              className="pointer-events-none invisible fixed -top-[9999px] left-0 flex gap-2 whitespace-nowrap"
+            >
+              {CHAPTERS.map((c) => (
+                <span key={c.id} className="font-mono-num text-[11px] font-bold">
+                  {c.stamp} · {c.titleZh.split('：')[0]}
                 </span>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#d4b06a]/18">
-                  <div
-                    className="h-full bg-gradient-to-r from-[#e3c37f] to-[#7dc4f8]"
-                    style={{ width: `${fillPct}%` }}
-                  />
-                </div>
-              </button>
-            );
-          })}
-        </div>
+              ))}
+            </div>
 
-        {/* Right: Enter Observatory */}
-        <button
-          type="button"
-          onClick={() => {
-            handleClose();
-            if (onJumpToAct) onJumpToAct(0);
-          }}
-          className={`order-4 shrink-0 cursor-pointer justify-self-end whitespace-nowrap rounded-lg bg-[#e3c37f] px-3.5 py-1.5 text-xs font-bold text-[#05050a] transition hover:bg-[#f4e2b3] sm:order-none ${focusRing}`}
-        >
-          进入实验台
-        </button>
+            {CHAPTERS.map((c, i) => {
+              const fillPct = i < chapIdx ? 100 : i === chapIdx ? Math.round(progress * 100) : 0;
+              const active = i === chapIdx;
+              const fullName = `${c.stamp} · ${c.titleZh.split('：')[0]}`;
+              return (
+                <button
+                  key={c.id}
+                  ref={(el) => {
+                    chapterBtnRefs.current[i] = el;
+                  }}
+                  type="button"
+                  aria-label={fullName}
+                  title={fullName}
+                  aria-current={active ? 'step' : undefined}
+                  onClick={() => goToChapter(i)}
+                  className={`group flex min-w-0 flex-1 cursor-pointer flex-col gap-1 rounded px-0.5 py-0.5 transition ${
+                    useCompactLabels ? 'text-center' : 'text-left'
+                  } ${focusRing}`}
+                >
+                  <span
+                    className={`font-mono-num block w-full whitespace-nowrap text-[11px] transition ${
+                      active ? 'font-bold text-[#f4e2b3]' : 'text-[#9d9486] group-hover:text-[#e3c37f]'
+                    }`}
+                  >
+                    {useCompactLabels ? c.shortLabel : fullName}
+                  </span>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#d4b06a]/18">
+                    <div
+                      className="h-full bg-gradient-to-r from-[#e3c37f] to-[#7dc4f8]"
+                      style={{ width: `${fillPct}%` }}
+                    />
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Right: Enter Observatory */}
+          <button
+            type="button"
+            onClick={() => {
+              handleClose();
+              if (onJumpToAct) onJumpToAct(0);
+            }}
+            className={`order-4 shrink-0 cursor-pointer justify-self-end whitespace-nowrap rounded-lg bg-[#e3c37f] px-3.5 py-1.5 text-xs font-bold text-[#05050a] transition hover:bg-[#f4e2b3] sm:order-none ${focusRing}`}
+          >
+            进入实验台
+          </button>
+        </div>
       </div>
     </div>
   );
